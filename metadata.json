@@ -1,0 +1,6 @@
+{
+  "name": "CGSuite",
+  "description": "Plateforme SaaS collaborative multi-tenant de pilotage de la gestion et de contrôle de gestion pour les cabinets de conseil.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

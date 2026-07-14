@@ -1,0 +1,279 @@
+import { useState } from "react";
+import { Tenant, CostCenter, AllocationKey, ServiceType } from "../types";
+import { 
+  Layers, Sliders, Play, CheckCircle, RefreshCw, 
+  HelpCircle, AlertTriangle, TrendingUp, DollarSign
+} from "lucide-react";
+
+interface CostAnalyticProps {
+  currentTenant: Tenant;
+  costCenters: CostCenter[];
+  allocationKeys: AllocationKey[];
+  onUpdateAllocationKeys: (newKeys: AllocationKey[]) => void;
+  onAddAuditLog: (action: string, target: string) => void;
+  currency?: string;
+  permissions?: any;
+}
+
+export default function CostAnalytic({
+  currentTenant,
+  costCenters,
+  allocationKeys,
+  onUpdateAllocationKeys,
+  onAddAuditLog,
+  currency = "F CFA",
+  permissions
+}: CostAnalyticProps) {
+  const activeKeys = allocationKeys.filter(k => k.tenantId === currentTenant.id);
+  const activeCenters = costCenters.filter(c => c.tenantId === currentTenant.id);
+
+  // Active simulated key
+  const [selectedKeyId, setSelectedKeyId] = useState<string>(activeKeys[0]?.id || "");
+  const selectedKey = activeKeys.find(k => k.id === selectedKeyId);
+
+  // Sliders simulated percentages
+  const [tempDistribution, setTempDistribution] = useState<{ [key in ServiceType]?: number }>(
+    selectedKey?.distribution || {}
+  );
+
+  // Total allocated cost pool to simulate
+  const [costPool, setCostPool] = useState<number>(150000); // 150k € base cost to split
+
+  // Trigger when selecting another key to simulate
+  const handleSelectKey = (id: string) => {
+    setSelectedKeyId(id);
+    const key = activeKeys.find(k => k.id === id);
+    if (key) {
+      setTempDistribution(key.distribution);
+    }
+  };
+
+  // Slider change handler
+  const handleSliderChange = (service: ServiceType, value: number) => {
+    const updated = { ...tempDistribution, [service]: value };
+    setTempDistribution(updated);
+  };
+
+  // Normalize/Scale weights to sum to 100%
+  const handleNormalizeWeights = () => {
+    const services = Object.keys(tempDistribution) as ServiceType[];
+    const total = services.reduce((acc, s) => acc + (tempDistribution[s] || 0), 0);
+    
+    if (total === 0) return;
+    
+    const normalized: { [key in ServiceType]?: number } = {};
+    services.forEach(s => {
+      normalized[s] = Math.round(((tempDistribution[s] || 0) / total) * 100);
+    });
+
+    // Make sure it sums to exactly 100
+    const sum = (Object.keys(normalized) as ServiceType[]).reduce((acc, s) => acc + (normalized[s] || 0), 0);
+    if (sum !== 100 && services.length > 0) {
+      const firstS = services[0];
+      normalized[firstS] = (normalized[firstS] || 0) + (100 - sum);
+    }
+
+    setTempDistribution(normalized);
+  };
+
+  // Save the simulated distribution as the new active key version
+  const handleValidateNewKey = () => {
+    const services = Object.keys(tempDistribution) as ServiceType[];
+    const total = services.reduce((acc, s) => acc + (tempDistribution[s] || 0), 0);
+
+    if (total !== 100) {
+      alert("Le total des clés de répartition doit être égal à 100% pour être validé. Cliquez sur 'Équilibrer' pour corriger.");
+      return;
+    }
+
+    if (!selectedKey) return;
+
+    const updatedKeys = allocationKeys.map(k => {
+      if (k.id === selectedKey.id) {
+        return {
+          ...k,
+          distribution: tempDistribution,
+          historyVersion: k.historyVersion + 1
+        };
+      }
+      return k;
+    });
+
+    onUpdateAllocationKeys(updatedKeys);
+    onAddAuditLog("UPDATE_ALLOCATION_KEY_SIMULATED", `${selectedKey.name} - Passage à la version ${selectedKey.historyVersion + 1}`);
+    alert(`La clé de répartition '${selectedKey.name}' a été mise à jour avec succès (Version ${selectedKey.historyVersion + 1}).`);
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Top Description */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-black uppercase tracking-tight text-[#0F172A]">Comptabilité Analytique & Affectation des Coûts</h2>
+          <p className="text-xs text-slate-500 mt-1 font-medium">Paramétrez vos clés de répartition et simulez l'impact financier inter-services en temps réel.</p>
+        </div>
+        <div className="text-[10px] font-black uppercase tracking-widest px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded">
+          Modèle ABC (Activity Based Costing) supporté
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Cost Centers & Keys Management */}
+        <div className="space-y-6 lg:col-span-1">
+          {/* List of Cost Centers */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Centres de Coûts & Profits</h3>
+            <div className="space-y-3">
+              {activeCenters.map(center => (
+                <div key={center.id} className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex justify-between items-center text-xs">
+                  <div>
+                    <p className="font-black text-slate-800 uppercase tracking-tight text-xs">{center.name}</p>
+                    <p className="text-[10px] text-slate-400 font-bold font-mono mt-1">Code: {center.code}</p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                    center.type === "Profit" ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"
+                  }`}>
+                    {center.type}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* List of Keys selection */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Sélectionner une Clé à Simuler</h3>
+            <div className="space-y-3">
+              {activeKeys.map(key => (
+                <button
+                  key={key.id}
+                  onClick={() => handleSelectKey(key.id)}
+                  className={`w-full p-4 rounded-xl border text-left text-xs transition-all flex justify-between items-center ${
+                    selectedKeyId === key.id
+                      ? "border-indigo-600 bg-indigo-50/30 shadow-sm font-black"
+                      : "border-slate-100 hover:bg-slate-50 bg-white"
+                  }`}
+                >
+                  <div>
+                    <p className="font-black text-[#0F172A] uppercase tracking-tight text-xs">{key.name}</p>
+                    <p className="text-[10px] text-slate-400 font-bold mt-1 uppercase tracking-wide">{key.baseCalculation}</p>
+                  </div>
+                  <span className="text-[10px] bg-slate-100 px-2 py-1 rounded font-black text-slate-700 uppercase">v{key.historyVersion}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Slider simulation */}
+        <div className="lg:col-span-2 space-y-6">
+          {selectedKey ? (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+              <div className="flex justify-between items-start flex-wrap gap-4 border-b border-slate-100 pb-4">
+                <div>
+                  <h3 className="font-black text-[#0F172A] text-base uppercase tracking-tight">Simulateur d'Impact Analytique</h3>
+                  <p className="text-xs text-slate-500 mt-1 font-medium">
+                    Clé active : <span className="font-bold text-indigo-600">{selectedKey.name}</span> &bull; Driver: {selectedKey.baseCalculation}
+                  </p>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Pool de coût à répartir ({currency}) :</span>
+                  <input
+                    type="number"
+                    value={costPool}
+                    onChange={(e) => setCostPool(parseFloat(e.target.value) || 0)}
+                    className="w-32 px-3 py-1.5 text-xs border border-slate-200 rounded font-black text-[#0F172A] focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              {/* Sliders workspace */}
+              <div className="space-y-4">
+                {(Object.keys(tempDistribution) as ServiceType[]).map(service => {
+                  const pct = tempDistribution[service] || 0;
+                  const allocatedCost = (costPool * pct) / 100;
+                  const originalPct = selectedKey.distribution[service] || 0;
+                  const diffPct = pct - originalPct;
+
+                  return (
+                    <div key={service} className="space-y-3 bg-slate-50/50 p-4 rounded-xl border border-slate-200">
+                      <div className="flex justify-between text-xs font-bold uppercase tracking-wider">
+                        <span className="text-slate-800">{service}</span>
+                        <div className="space-x-3 text-right">
+                          <span className="text-indigo-600 font-black font-mono">{pct}%</span>
+                          <span className="text-slate-500 font-bold">({allocatedCost.toLocaleString("fr-FR")} {currency})</span>
+                          {diffPct !== 0 && (
+                            <span className={`text-[9px] px-2 py-0.5 rounded font-black uppercase ${
+                              diffPct > 0 ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"
+                            }`}>
+                              {diffPct > 0 ? `+${diffPct}` : diffPct}% vs initial
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center space-x-4">
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={pct}
+                          onChange={(e) => handleSliderChange(service, parseInt(e.target.value))}
+                          className="flex-1 accent-indigo-600 h-1 bg-slate-200 rounded-lg cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Verification total */}
+              {(() => {
+                const total = (Object.keys(tempDistribution) as ServiceType[]).reduce(
+                  (sum, s) => sum + (tempDistribution[s] || 0),
+                  0
+                );
+                return (
+                  <div className="p-4 rounded-xl border flex justify-between items-center flex-wrap gap-4 bg-slate-50 border-slate-200">
+                    <div className="flex items-center space-x-2 text-xs">
+                      {total === 100 ? (
+                        <span className="text-emerald-700 font-black flex items-center space-x-1.5 uppercase tracking-wider text-[10px]">
+                          <CheckCircle size={15} />
+                          <span>Clé équilibrée (Total 100%)</span>
+                        </span>
+                      ) : (
+                        <span className="text-rose-700 font-black flex items-center space-x-1.5 uppercase tracking-wider text-[10px]">
+                          <AlertTriangle size={15} />
+                          <span>Total asymétrique ({total}%). Veuillez rééquilibrer.</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex space-x-3">
+                      <button
+                        onClick={handleNormalizeWeights}
+                        className="bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 font-black uppercase tracking-wider px-4 py-2 rounded text-[10px] transition-colors cursor-pointer"
+                      >
+                        Équilibrer à 100%
+                      </button>
+                      <button
+                        onClick={handleValidateNewKey}
+                        className="bg-indigo-600 text-white hover:bg-indigo-700 font-black uppercase tracking-wider px-4 py-2 rounded text-[10px] transition-colors flex items-center space-x-1.5 cursor-pointer shadow-sm"
+                      >
+                        <RefreshCw size={13} />
+                        <span>Valider la clé v{selectedKey.historyVersion + 1}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : (
+            <p className="text-slate-400 text-center py-12 font-bold uppercase tracking-widest text-xs">Sélectionnez une clé de répartition pour démarrer la simulation analytique.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

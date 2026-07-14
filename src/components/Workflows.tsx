@@ -1,0 +1,308 @@
+import { useState } from "react";
+import { Tenant, Task, AuditLog, User } from "../types";
+import { 
+  Calendar, CheckCircle2, Clock, AlertCircle, 
+  MessageSquare, UserCheck, Shield, Send, Search
+} from "lucide-react";
+
+interface WorkflowsProps {
+  currentTenant: Tenant;
+  tasks: Task[];
+  auditLogs: AuditLog[];
+  currentUser: User;
+  onUpdateTasks: (newTasks: Task[]) => void;
+  onAddAuditLog: (action: string, target: string) => void;
+  permissions?: any;
+}
+
+export default function Workflows({
+  currentTenant,
+  tasks,
+  auditLogs,
+  currentUser,
+  onUpdateTasks,
+  onAddAuditLog,
+  permissions
+}: WorkflowsProps) {
+  const [activeTab, setActiveTab] = useState<"tasks" | "audit">("tasks");
+  const [taskCommentText, setTaskCommentText] = useState<{ [key: string]: string }>({});
+  const [searchAudit, setSearchAudit] = useState("");
+
+  const tenantTasks = tasks.filter(t => t.tenantId === currentTenant.id);
+  const tenantLogs = auditLogs.filter(l => !l.tenantId || l.tenantId === currentTenant.id);
+
+  // Mark task completed
+  const handleToggleTask = (task: Task) => {
+    const updated = tasks.map(t => {
+      if (t.id === task.id) {
+        const nextStatus = t.status === "Terminé" ? "À faire" : "Terminé";
+        return { ...t, status: nextStatus as any };
+      }
+      return t;
+    });
+    onUpdateTasks(updated);
+    onAddAuditLog("TOGGLE_TASK_STATUS", `${task.title} - ${task.status === "Terminé" ? "Réouvert" : "Terminé"}`);
+  };
+
+  // Add discussion comment
+  const handleAddTaskComment = (taskId: string) => {
+    const text = taskCommentText[taskId];
+    if (!text) return;
+
+    const updated = tasks.map(t => {
+      if (t.id === taskId) {
+        return {
+          ...t,
+          comments: [
+            ...t.comments,
+            { author: currentUser.name, text, date: new Date().toISOString().replace("T", " ").substring(0, 19) }
+          ]
+        };
+      }
+      return t;
+    });
+
+    onUpdateTasks(updated);
+    onAddAuditLog("ADD_TASK_COMMENT", `Commentaire ajouté sur la tâche : ${taskId}`);
+    setTaskCommentText({ ...taskCommentText, [taskId]: "" });
+  };
+
+  // Filter logs
+  const filteredLogs = tenantLogs.filter(log => 
+    log.userName.toLowerCase().includes(searchAudit.toLowerCase()) ||
+    log.action.toLowerCase().includes(searchAudit.toLowerCase()) ||
+    log.targetObject.toLowerCase().includes(searchAudit.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-8">
+      {/* Top Navigation */}
+      <div className="border-b border-slate-200 flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm">
+        <div className="flex space-x-6">
+          <button
+            onClick={() => setActiveTab("tasks")}
+            className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all ${
+              activeTab === "tasks"
+                ? "border-indigo-600 text-indigo-600"
+                : "border-transparent text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            Calendrier & Tâches de Clôture
+          </button>
+          <button
+            onClick={() => setActiveTab("audit")}
+            className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all ${
+              activeTab === "audit"
+                ? "border-indigo-600 text-indigo-600"
+                : "border-transparent text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            Journal d'Audit Immuable
+          </button>
+        </div>
+      </div>
+
+      {/* === SUBSECTION 1: CALENDRIER & WORKFLOWS === */}
+      {activeTab === "tasks" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Chronological closing checklist */}
+          <div className="lg:col-span-2 space-y-4">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 className="font-black text-[#0F172A] text-base uppercase tracking-tight">Calendrier de Clôture Mensuelle</h3>
+              <p className="text-xs text-slate-500 mt-1 font-medium">Jalons d'arrêt de comptes comptables, réconciliations et arbitrages inter-services.</p>
+            </div>
+
+            <div className="space-y-4">
+              {tenantTasks.map(task => {
+                const isCompleted = task.status === "Terminé";
+                const isOverdue = task.status === "En retard";
+
+                return (
+                  <div key={task.id} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start space-x-4">
+                        <button 
+                          onClick={() => handleToggleTask(task)}
+                          className={`mt-0.5 w-5 h-5 rounded border flex items-center justify-center transition-colors cursor-pointer ${
+                            isCompleted 
+                              ? "bg-indigo-50 border-indigo-600 text-indigo-600" 
+                              : "border-slate-300 hover:border-slate-400 bg-white"
+                          }`}
+                        >
+                          {isCompleted && <CheckCircle2 size={13} />}
+                        </button>
+                        <div>
+                          <h4 className={`font-black text-sm uppercase tracking-tight ${isCompleted ? "line-through text-slate-400" : "text-[#0F172A]"}`}>
+                            {task.title}
+                          </h4>
+                          <p className="text-xs text-slate-500 mt-1 font-medium">{task.description}</p>
+                          <div className="flex flex-wrap items-center gap-3 mt-3 text-[10px] text-slate-400">
+                            <span className="bg-slate-100 px-2 py-0.5 rounded font-black uppercase tracking-wider">{task.type}</span>
+                            <span className="text-slate-200">|</span>
+                            <span className="font-bold uppercase tracking-wide">Responsable : {task.assignedTo} ({task.service})</span>
+                            <span className="text-slate-200">|</span>
+                            <span className={`font-bold uppercase tracking-wide flex items-center ${isOverdue ? "text-rose-600" : "text-slate-400"}`}>
+                              <Clock size={11} className="mr-1" />
+                              Échéance : {task.dueDate}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <span className={`text-[9px] px-2.5 py-1 rounded font-black uppercase tracking-wider ${
+                        isCompleted 
+                          ? "bg-emerald-50 text-emerald-700" 
+                          : isOverdue 
+                          ? "bg-red-50 text-red-700 animate-pulse border border-red-200"
+                          : "bg-amber-50 text-amber-700"
+                      }`}>
+                        {task.status}
+                      </span>
+                    </div>
+
+                    {/* Collaborative Comments thread */}
+                    <div className="border-t border-slate-100 pt-4 space-y-4">
+                      <div className="flex items-center space-x-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                        <MessageSquare size={13} />
+                        <span>Fil de discussion ({(task.comments || []).length})</span>
+                      </div>
+
+                      {(task.comments || []).length > 0 && (
+                        <div className="space-y-3 pl-4 border-l-2 border-slate-100">
+                          {task.comments.map((comment, idx) => (
+                            <div key={idx} className="bg-slate-50 p-4 rounded-xl text-xs space-y-1.5 border border-slate-100">
+                              <div className="flex justify-between items-center text-[9px] font-black uppercase tracking-wider text-slate-400">
+                                <span>{comment.author}</span>
+                                <span>{comment.date}</span>
+                              </div>
+                              <p className="text-slate-700 font-medium leading-relaxed">"{comment.text}"</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Comment Input */}
+                      <div className="flex space-x-2 pl-4">
+                        <input
+                          type="text"
+                          placeholder="Écrire un message à l'attention du contrôleur..."
+                          value={taskCommentText[task.id] || ""}
+                          onChange={(e) => setTaskCommentText({ ...taskCommentText, [task.id]: e.target.value })}
+                          className="flex-1 px-3.5 py-2 text-xs border border-slate-200 rounded font-bold text-[#0F172A] focus:outline-hidden focus:ring-1 focus:ring-indigo-500 bg-slate-50/50"
+                        />
+                        <button
+                          onClick={() => handleAddTaskComment(task.id)}
+                          className="p-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded transition-colors cursor-pointer"
+                        >
+                          <Send size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Sidebar validation overview */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit space-y-6">
+            <div>
+              <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">État d'Avancement</h3>
+              <p className="text-xs text-slate-500 mt-1 font-medium">Avancement global du processus de clôture mensuelle</p>
+            </div>
+
+            {(() => {
+              const total = tenantTasks.length;
+              const completed = tenantTasks.filter(t => t.status === "Terminé").length;
+              const pct = total ? Math.round((completed / total) * 100) : 0;
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex justify-between text-xs font-bold uppercase tracking-wider">
+                    <span className="text-slate-500">Tâches validées</span>
+                    <span className="text-indigo-600 font-black">{completed} / {total} ({pct}%)</span>
+                  </div>
+
+                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                    <div className="h-full bg-indigo-600 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
+                  </div>
+
+                  <div className="p-4 bg-indigo-50 border border-indigo-100 rounded-xl space-y-2 leading-relaxed">
+                    <h4 className="text-[10px] font-black text-indigo-900 flex items-center uppercase tracking-widest">
+                      <UserCheck size={14} className="mr-1.5" />
+                      Rôle du contrôleur :
+                    </h4>
+                    <p className="text-xs text-indigo-800 font-medium">
+                      Assurer la relance automatique des contributeurs retardataires pour garantir les délais de clôture du reporting.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* === SUBSECTION 2: AUDIT LOG === */}
+      {activeTab === "audit" && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h3 className="font-black text-[#0F172A] text-base uppercase tracking-tight">Journal d'Audit Transverse Immuable</h3>
+              <p className="text-xs text-slate-500 mt-1 font-medium">Rapports de conformité réglementaire (Qui a saisi, validé ou modifié une ligne de compte)</p>
+            </div>
+
+            {/* Audit Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-3 text-slate-400" size={14} />
+              <input
+                type="text"
+                placeholder="Filtrer l'audit..."
+                value={searchAudit}
+                onChange={(e) => setSearchAudit(e.target.value)}
+                className="pl-9 pr-4 py-2 text-xs border border-slate-200 rounded font-bold text-[#0F172A] focus:outline-hidden focus:ring-1 focus:ring-indigo-500 w-64 bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-100 text-left">
+              <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                <tr>
+                  <th className="px-6 py-3.5">Timestamp</th>
+                  <th className="px-6 py-3.5">Utilisateur</th>
+                  <th className="px-6 py-3.5">Action de gestion</th>
+                  <th className="px-6 py-3.5">Objet Ciblé</th>
+                  <th className="px-6 py-3.5 font-mono">Adresse IP</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs text-slate-600 font-medium">
+                {filteredLogs.map(log => (
+                  <tr key={log.id} className="hover:bg-slate-50/50">
+                    <td className="px-6 py-4 text-[10px] text-slate-400 font-black font-mono uppercase tracking-tighter">{log.timestamp}</td>
+                    <td className="px-6 py-4 text-[#0F172A] font-black uppercase tracking-tight text-xs">{log.userName}</td>
+                    <td className="px-6 py-4">
+                      <span className="bg-slate-100 px-2.5 py-1 rounded text-[9px] font-black font-mono text-slate-700 uppercase tracking-wider">
+                        {log.action}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-slate-600 italic font-bold">"{log.targetObject}"</td>
+                    <td className="px-6 py-4 text-[10px] text-slate-400 font-mono">{log.ipAddress}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex justify-between items-center text-[10px] text-slate-400 font-black font-mono bg-slate-50 p-4 rounded-xl border border-slate-200 uppercase tracking-wider">
+            <span className="flex items-center">
+              <Shield size={12} className="mr-1.5 text-indigo-600" />
+              Chiffrement de l'audit actif (AES-256)
+            </span>
+            <span>Réglementation RGPD / Traçabilité immuable</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
