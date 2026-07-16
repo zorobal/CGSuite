@@ -34,6 +34,14 @@ export default function AdminPanel({
   // MFA simulation loader
   const [mfaLoadingUserId, setMfaLoadingUserId] = useState<string | null>(null);
 
+  // Sub tab for Section 1 (Collaborateurs vs Organigramme)
+  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme">("collaborateurs");
+
+  // Company general settings
+  const [companyLang, setCompanyLang] = useState<string>("Français");
+  const [companyTimezone, setCompanyTimezone] = useState<string>("Paris (UTC+1)");
+  const [fiscalYear, setFiscalYear] = useState<string>("01/01 au 31/12");
+
   // Encryption key
   const [showKey, setShowKey] = useState(false);
   const mockEncryptionKey = `aes_256_key_${currentTenant.dbSchema}_secure_prod`;
@@ -43,7 +51,7 @@ export default function AdminPanel({
   const tenantRoles = roles.filter(r => r.tenantId === currentTenant.id);
 
   // Currency select helper state
-  const isSuperAdmin = currentUser.role === "SUPER_ADMIN";
+  const isSuperAdmin = currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN_ENTREPRISE"; // Allow tenant admin to edit local currency as requested
   const knownCurrencies = ["F CFA", "€", "$", "£"];
   const isCustomCurrency = !knownCurrencies.includes(currency);
   const [selectedPreset, setSelectedPreset] = useState<string>(isCustomCurrency ? "Custom" : currency);
@@ -60,6 +68,18 @@ export default function AdminPanel({
   const [newUserPassword, setNewUserPassword] = useState("password");
   const [newUserFonction, setNewUserFonction] = useState("");
   const [newUserRoleId, setNewUserRoleId] = useState(tenantRoles[0]?.id || "");
+
+  // Informational job titles lists for Organigramme
+  const [informationalPostes, setInformationalPostes] = useState<string[]>([
+    "Directeur Général",
+    "Directeur Financier",
+    "Contrôleur de Gestion",
+    "Directeur des Opérations",
+    "Responsable de Production",
+    "Directeur Commercial",
+    "Responsable Logistique & Achats"
+  ]);
+  const [newPosteTitle, setNewPosteTitle] = useState("");
 
   const [showAddRoleForm, setShowAddRoleForm] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
@@ -411,267 +431,520 @@ export default function AdminPanel({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* ================= LEFT 2 COLS: USERS & ROLES MATRIX ================= */}
-        <div className="lg:col-span-2 space-y-8">
+        <div className="lg:col-span-2 space-y-6">
           
           {/* Section 1: Organigramme des Collaborateurs */}
-          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Users className="text-indigo-600" size={18} />
-                <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Organigramme Collaborateurs ({currentTenant.name})</h3>
+          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+            
+            {/* Dual Mode Subtabs */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="flex space-x-6">
+                <button
+                  type="button"
+                  onClick={() => setAdminActiveTab("collaborateurs")}
+                  className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all cursor-pointer ${
+                    adminActiveTab === "collaborateurs"
+                      ? "border-indigo-600 text-indigo-600"
+                      : "border-transparent text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Liste des Collaborateurs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminActiveTab("organigramme")}
+                  className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all cursor-pointer ${
+                    adminActiveTab === "organigramme"
+                      ? "border-indigo-600 text-indigo-600"
+                      : "border-transparent text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Visualisation Organigramme
+                </button>
               </div>
-              <button
-                onClick={() => setShowAddUserForm(!showAddUserForm)}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-1.5 rounded-lg flex items-center space-x-1.5 cursor-pointer"
-              >
-                <PlusCircle size={12} />
-                <span>Nouveau Collaborateur</span>
-              </button>
+
+              {adminActiveTab === "collaborateurs" && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddUserForm(!showAddUserForm)}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-2 rounded-lg flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                >
+                  <PlusCircle size={12} />
+                  <span>Nouveau Collaborateur</span>
+                </button>
+              )}
             </div>
 
-            {showAddUserForm && (
-              <form onSubmit={handleCreateUser} className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4 animate-fadeIn">
-                <span className="text-[10px] font-black uppercase text-indigo-700 tracking-wider block">Ajouter un Collaborateur</span>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Nom Complet</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex: Sophie Martin"
-                      value={newUserName}
-                      onChange={(e) => setNewUserName(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Email Pro</label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="s.martin@acme.fr"
-                      value={newUserEmail}
-                      onChange={(e) => setNewUserEmail(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Fonction (Poste Libre)</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Responsable Recouvrement"
-                      value={newUserFonction}
-                      onChange={(e) => setNewUserFonction(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Rôle Porteur de Droits</label>
-                    <select
-                      value={newUserRoleId}
-                      onChange={(e) => setNewUserRoleId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white"
-                    >
-                      {tenantRoles.map(r => (
-                        <option key={r.id} value={r.id}>{r.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Mot de passe initial</label>
-                    <input
-                      type="password"
-                      required
-                      placeholder="Attribuer un mot de passe"
-                      value={newUserPassword}
-                      onChange={(e) => setNewUserPassword(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white"
-                    />
-                  </div>
-                  <div className="flex items-end text-[10px] text-slate-400 font-medium">
-                    Le collaborateur pourra modifier son mot de passe lors de sa session.
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="submit"
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-1.5 rounded-lg cursor-pointer"
-                  >
-                    Ajouter
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddUserForm(false)}
-                    className="bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider px-3.5 py-1.5 rounded-lg cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-slate-50/30">
-              {tenantUsers.map(u => {
-                const isCurrentSim = u.id === currentUser.id;
-                const userRole = roles.find(r => r.id === u.roleId);
-
-                if (editingUserId === u.id) {
-                  return (
-                    <form onSubmit={handleSaveUserEdit} key={u.id} className="p-4 bg-indigo-50/50 border-l-4 border-indigo-600 space-y-3 animate-fadeIn">
-                      <div className="text-[10px] font-black uppercase text-indigo-700 tracking-wider">Modifier le Collaborateur</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Nom Complet</label>
-                          <input
-                            type="text"
-                            required
-                            value={editUserName}
-                            onChange={(e) => setEditUserName(e.target.value)}
-                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Email Pro</label>
-                          <input
-                            type="email"
-                            required
-                            value={editUserEmail}
-                            onChange={(e) => setEditUserEmail(e.target.value)}
-                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
-                          />
-                        </div>
+            {/* MODE 1: STANDARD COLLABORATEURS LIST & CRUD FORM */}
+            {adminActiveTab === "collaborateurs" && (
+              <div className="space-y-4">
+                {showAddUserForm && (
+                  <form onSubmit={handleCreateUser} className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4 animate-fadeIn">
+                    <span className="text-[10px] font-black uppercase text-indigo-700 tracking-wider block">Ajouter un Collaborateur</span>
+                    
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Nom Complet</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Sophie Martin"
+                          value={newUserName}
+                          onChange={(e) => setNewUserName(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950"
+                        />
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Fonction</label>
-                          <input
-                            type="text"
-                            value={editUserFonction}
-                            onChange={(e) => setEditUserFonction(e.target.value)}
-                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Mot de passe</label>
-                          <input
-                            type="text"
-                            required
-                            value={editUserPassword}
-                            onChange={(e) => setEditUserPassword(e.target.value)}
-                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Rôle Porteur</label>
-                          {u.role === "ADMIN_ENTREPRISE" ? (
-                            <span className="block px-2 py-1 text-xs font-bold text-slate-500 bg-slate-100 rounded">Administrateur (Fixe)</span>
-                          ) : (
-                            <select
-                              value={editUserRoleId}
-                              onChange={(e) => setEditUserRoleId(e.target.value)}
-                              className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Email Pro</label>
+                        <input
+                          type="email"
+                          required
+                          placeholder="s.martin@acme.fr"
+                          value={newUserEmail}
+                          onChange={(e) => setNewUserEmail(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Intitulé de Poste (Informatif)</label>
+                        <select
+                          value={newUserFonction}
+                          onChange={(e) => setNewUserFonction(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950"
+                        >
+                          <option value="">-- Choisir un poste --</option>
+                          {informationalPostes.map(p => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Rôle Porteur de Droits</label>
+                        <select
+                          value={newUserRoleId}
+                          onChange={(e) => setNewUserRoleId(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950"
+                        >
+                          {tenantRoles.map(r => (
+                            <option key={r.id} value={r.id}>{r.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Mot de passe initial</label>
+                        <input
+                          type="password"
+                          required
+                          placeholder="Attribuer un mot de passe"
+                          value={newUserPassword}
+                          onChange={(e) => setNewUserPassword(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950"
+                        />
+                      </div>
+                      <div className="flex items-end text-[10px] text-slate-400 font-medium">
+                        Le collaborateur pourra modifier son mot de passe lors de sa session.
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="submit"
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-1.5 rounded-lg cursor-pointer"
+                      >
+                        Ajouter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddUserForm(false)}
+                        className="bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider px-3.5 py-1.5 rounded-lg cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-slate-50/30">
+                  {tenantUsers.map(u => {
+                    const isCurrentSim = u.id === currentUser.id;
+                    const userRole = roles.find(r => r.id === u.roleId);
+
+                    if (editingUserId === u.id) {
+                      return (
+                        <form onSubmit={handleSaveUserEdit} key={u.id} className="p-4 bg-indigo-50/50 border-l-4 border-indigo-600 space-y-3 animate-fadeIn">
+                          <div className="text-[10px] font-black uppercase text-indigo-700 tracking-wider">Modifier le Collaborateur</div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Nom Complet</label>
+                              <input
+                                type="text"
+                                required
+                                value={editUserName}
+                                onChange={(e) => setEditUserName(e.target.value)}
+                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Email Pro</label>
+                              <input
+                                type="email"
+                                required
+                                value={editUserEmail}
+                                onChange={(e) => setEditUserEmail(e.target.value)}
+                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Intitulé de Poste (Informatif)</label>
+                              <select
+                                value={editUserFonction}
+                                onChange={(e) => setEditUserFonction(e.target.value)}
+                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                              >
+                                <option value="">-- Choisir un poste --</option>
+                                {informationalPostes.map(p => (
+                                  <option key={p} value={p}>{p}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Mot de passe</label>
+                              <input
+                                type="text"
+                                required
+                                value={editUserPassword}
+                                onChange={(e) => setEditUserPassword(e.target.value)}
+                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Rôle Porteur</label>
+                              {u.role === "ADMIN_ENTREPRISE" ? (
+                                <span className="block px-2 py-1 text-xs font-bold text-slate-500 bg-slate-100 rounded">Administrateur (Fixe)</span>
+                              ) : (
+                                <select
+                                  value={editUserRoleId}
+                                  onChange={(e) => setEditUserRoleId(e.target.value)}
+                                  className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                                >
+                                  {tenantRoles.map(role => (
+                                    <option key={role.id} value={role.id}>{role.name}</option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2 pt-1">
+                            <button
+                              type="submit"
+                              className="bg-indigo-600 hover:bg-indigo-500 text-white text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded cursor-pointer"
                             >
-                              {tenantRoles.map(r => (
-                                <option key={r.id} value={r.id}>{r.name}</option>
-                              ))}
-                            </select>
+                              Enregistrer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUserId(null)}
+                              className="bg-slate-200 text-slate-700 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        </form>
+                      );
+                    }
+
+                    return (
+                      <div key={u.id} className={`p-4 flex items-center justify-between flex-wrap gap-4 ${
+                        isCurrentSim ? "bg-indigo-50/30 border-l-4 border-indigo-600" : ""
+                      }`}>
+                        <div>
+                          <div className="flex items-center space-x-2">
+                            <span className="font-extrabold text-xs text-[#0F172A] uppercase">{u.name}</span>
+                            {u.role === "ADMIN_ENTREPRISE" && (
+                              <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded text-[8px] font-black uppercase">Administrateur</span>
+                            )}
+                            {isCurrentSim && (
+                              <span className="px-1.5 py-0.5 bg-emerald-600 text-white rounded text-[8px] font-black uppercase">Actif</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-bold mt-0.5">{u.email}</p>
+                          <div className="flex items-center space-x-3 mt-2 text-[9px] text-slate-500 font-mono">
+                            <span className="font-black text-indigo-600 uppercase">Fonction: {u.fonction || "Poste non défini"}</span>
+                            <span>•</span>
+                            <span className="font-bold">Rôle Porté: {userRole ? userRole.name : u.role === "ADMIN_ENTREPRISE" ? "Administrateur Racine" : "Aucun"}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => startEditUser(u)}
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                            title="Modifier le collaborateur"
+                          >
+                            <Edit size={12} />
+                          </button>
+
+                          {u.role !== "ADMIN_ENTREPRISE" && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(u)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                              title="Supprimer le collaborateur"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleMFA(u)}
+                            disabled={mfaLoadingUserId === u.id}
+                            className={`text-[9px] px-2.5 py-1.5 rounded-lg font-black uppercase tracking-wider transition-colors flex items-center space-x-1 border cursor-pointer ${
+                              u.mfaEnabled 
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200" 
+                                : "bg-slate-100 text-slate-500 border-slate-200"
+                            }`}
+                          >
+                            <Shield size={10} />
+                            <span>{u.mfaEnabled ? "MFA Actif" : "MFA Inactif"}</span>
+                          </button>
+
+                          {!isCurrentSim && (
+                            <button
+                              type="button"
+                              onClick={() => setSwitchingUser(u)}
+                              className="bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider cursor-pointer shadow-xs"
+                            >
+                              Incarner
+                            </button>
                           )}
                         </div>
                       </div>
-                      <div className="flex justify-end gap-2 pt-1">
-                        <button
-                          type="submit"
-                          className="bg-indigo-600 hover:bg-indigo-500 text-white text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded cursor-pointer"
-                        >
-                          Enregistrer
-                        </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* MODE 2: VISUAL ORGANIGRAMME TREE & POSTES EDITOR */}
+            {adminActiveTab === "organigramme" && (
+              <div className="space-y-8 animate-fadeIn">
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-1">
+                  <h4 className="text-xs font-black uppercase text-[#0F172A]">Organigramme de {currentTenant.name}</h4>
+                  <p className="text-[11px] text-slate-500 leading-normal font-medium">
+                    Visualisation fonctionnelle en cascade de l'entreprise. Les collaborateurs de {currentTenant.name} sont cartographiés automatiquement selon leur poste informatif et leur service d'affectation.
+                  </p>
+                </div>
+
+                {/* The hierarchical visual tree structure */}
+                <div className="space-y-6 flex flex-col items-center">
+                  
+                  {/* ROOT NODE: DIRECTION GENERALE */}
+                  <div className="flex flex-col items-center relative pb-6 w-full max-w-md">
+                    <div className="bg-indigo-900 text-white border-2 border-indigo-950 p-4 rounded-2xl shadow-md text-center w-full relative z-10">
+                      <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-700/60 text-indigo-100 px-2.5 py-0.5 rounded-full">Présidence & Direction Générale</span>
+                      <h5 className="font-extrabold text-sm uppercase mt-1">Directeur Général</h5>
+                      <div className="mt-2 border-t border-indigo-800/60 pt-2 space-y-1">
+                        {tenantUsers.filter(u => u.fonction === "Directeur Général").length > 0 ? (
+                          tenantUsers.filter(u => u.fonction === "Directeur Général").map(u => (
+                            <div key={u.id} className="text-xs font-bold text-indigo-100">{u.name} ({u.email})</div>
+                          ))
+                        ) : (
+                          <span className="text-[10px] text-indigo-200 italic font-medium">Poste vacant (attribuer via la fiche collaborateur)</span>
+                        )}
+                      </div>
+                    </div>
+                    {/* Vertical connecting line */}
+                    <div className="absolute bottom-0 w-0.5 h-6 bg-slate-300" />
+                  </div>
+
+                  {/* LEVEL 2: DEPARTMENTS GRID */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full relative">
+                    
+                    {/* Horizontal connector line on wide screens */}
+                    <div className="hidden md:block absolute top-[-6px] left-1/4 right-1/4 h-0.5 bg-slate-300" />
+
+                    {/* DEPT 1: FINANCE & PILOTAGE */}
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
+                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">Pilotage Financier</span>
+                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT FIN</span>
+                        </div>
+                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Direction Financière & Gestion</h6>
+                        <p className="text-[10px] text-slate-500 font-medium">Clôture des comptes, élaboration des budgets, calcul de l'EBITDA et ABC Costing.</p>
+                        
+                        <div className="mt-3 space-y-2">
+                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
+                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Directeur Financier</span>
+                            {tenantUsers.filter(u => u.fonction === "Directeur Financier").map(u => (
+                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
+                            ))}
+                            {tenantUsers.filter(u => u.fonction === "Directeur Financier").length === 0 && (
+                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
+                            )}
+                          </div>
+
+                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
+                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Contrôleur de Gestion</span>
+                            {tenantUsers.filter(u => u.fonction === "Contrôleur de Gestion").map(u => (
+                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
+                            ))}
+                            {tenantUsers.filter(u => u.fonction === "Contrôleur de Gestion").length === 0 && (
+                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* DEPT 2: OPERATIONS & PRODUCTION */}
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
+                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded">Opérations</span>
+                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT OPS</span>
+                        </div>
+                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Direction Industrielle & Opérations</h6>
+                        <p className="text-[10px] text-slate-500 font-medium">Supervision de l'activité du fournil, suivi de la productivité et affectation des charges directes.</p>
+                        
+                        <div className="mt-3 space-y-2">
+                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
+                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Directeur des Opérations</span>
+                            {tenantUsers.filter(u => u.fonction === "Directeur des Opérations").map(u => (
+                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
+                            ))}
+                            {tenantUsers.filter(u => u.fonction === "Directeur des Opérations").length === 0 && (
+                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
+                            )}
+                          </div>
+
+                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
+                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Responsable de Production</span>
+                            {tenantUsers.filter(u => u.fonction === "Responsable de Production").map(u => (
+                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
+                            ))}
+                            {tenantUsers.filter(u => u.fonction === "Responsable de Production").length === 0 && (
+                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* DEPT 3: COMMERCIAL & VENTES */}
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
+                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Commercial & Ventes</span>
+                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT COM</span>
+                        </div>
+                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Direction Commerciale</h6>
+                        <p className="text-[10px] text-slate-500 font-medium">Pilotage du chiffre d'affaires, relation client, DSO et suivi des volumes de ventes.</p>
+                        
+                        <div className="mt-3 space-y-2">
+                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
+                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Directeur Commercial</span>
+                            {tenantUsers.filter(u => u.fonction === "Directeur Commercial").map(u => (
+                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
+                            ))}
+                            {tenantUsers.filter(u => u.fonction === "Directeur Commercial").length === 0 && (
+                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* DEPT 4: LOGISTIQUE & ACHATS */}
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
+                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded">Logistique & Supply</span>
+                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT SCM</span>
+                        </div>
+                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Achats & Approvisionnements</h6>
+                        <p className="text-[10px] text-slate-500 font-medium">Négociations fournisseurs, suivi DPO, flux logistiques d'intrants et de matières premières.</p>
+                        
+                        <div className="mt-3 space-y-2">
+                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
+                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Responsable Logistique & Achats</span>
+                            {tenantUsers.filter(u => u.fonction === "Responsable Logistique & Achats").map(u => (
+                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
+                            ))}
+                            {tenantUsers.filter(u => u.fonction === "Responsable Logistique & Achats").length === 0 && (
+                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+
+                {/* Configuration of custom company informational job titles */}
+                <div className="border-t border-slate-100 pt-6 space-y-4">
+                  <div>
+                    <h4 className="text-xs font-black uppercase text-[#0F172A]">Bibliothèque des Intitulés de Poste de l'Entreprise</h4>
+                    <p className="text-[10px] text-slate-500 mt-1 font-medium">Définissez et personnalisez les intitulés de postes informatifs propres à votre structure.</p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {informationalPostes.map(post => (
+                      <div key={post} className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg flex items-center space-x-2 text-xs font-bold text-slate-700">
+                        <span>{post}</span>
                         <button
                           type="button"
-                          onClick={() => setEditingUserId(null)}
-                          className="bg-slate-200 text-slate-700 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded cursor-pointer"
+                          onClick={() => setInformationalPostes(informationalPostes.filter(x => x !== post))}
+                          className="text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                         >
-                          Annuler
+                          &times;
                         </button>
                       </div>
-                    </form>
-                  );
-                }
-
-                return (
-                  <div key={u.id} className={`p-4 flex items-center justify-between flex-wrap gap-4 ${
-                    isCurrentSim ? "bg-indigo-50/30 border-l-4 border-indigo-600" : ""
-                  }`}>
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-extrabold text-xs text-[#0F172A] uppercase">{u.name}</span>
-                        {u.role === "ADMIN_ENTREPRISE" && (
-                          <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded text-[8px] font-black uppercase">Administrateur</span>
-                        )}
-                        {isCurrentSim && (
-                          <span className="px-1.5 py-0.5 bg-emerald-600 text-white rounded text-[8px] font-black uppercase">Actif</span>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold mt-0.5">{u.email}</p>
-                      <div className="flex items-center space-x-3 mt-2 text-[9px] text-slate-500 font-mono">
-                        <span className="font-black text-indigo-600 uppercase">Fonction: {u.fonction || "Poste non défini"}</span>
-                        <span>•</span>
-                        <span className="font-bold">Rôle Porté: {userRole ? userRole.name : u.role === "ADMIN_ENTREPRISE" ? "Administrateur Racine" : "Aucun"}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center space-x-2">
-                      <button
-                        onClick={() => startEditUser(u)}
-                        className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                        title="Modifier le collaborateur"
-                      >
-                        <Edit size={12} />
-                      </button>
-
-                      {u.role !== "ADMIN_ENTREPRISE" && (
-                        <button
-                          onClick={() => handleDeleteUser(u)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                          title="Supprimer le collaborateur"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => handleToggleMFA(u)}
-                        disabled={mfaLoadingUserId === u.id}
-                        className={`text-[9px] px-2.5 py-1.5 rounded-lg font-black uppercase tracking-wider transition-colors flex items-center space-x-1 border cursor-pointer ${
-                          u.mfaEnabled 
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200" 
-                            : "bg-slate-100 text-slate-500 border-slate-200"
-                        }`}
-                      >
-                        <Shield size={10} />
-                        <span>{u.mfaEnabled ? "MFA Actif" : "MFA Inactif"}</span>
-                      </button>
-
-                      {!isCurrentSim && (
-                        <button
-                          onClick={() => setSwitchingUser(u)}
-                          className="bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider cursor-pointer shadow-xs"
-                        >
-                          Incarner
-                        </button>
-                      )}
-                    </div>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
+
+                  <div className="flex gap-2 max-w-md">
+                    <input
+                      type="text"
+                      placeholder="Ex: Chef de Projet R&D, Contrôleur Interne..."
+                      value={newPosteTitle}
+                      onChange={(e) => setNewPosteTitle(e.target.value)}
+                      className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-900 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newPosteTitle.trim()) return;
+                        if (informationalPostes.includes(newPosteTitle.trim())) return;
+                        setInformationalPostes([...informationalPostes, newPosteTitle.trim()]);
+                        onAddAuditLog("ADD_INFORMATIONAL_JOB_TITLE", `Nouvel intitulé de poste : ${newPosteTitle.trim()}`);
+                        setNewPosteTitle("");
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-2 rounded-lg cursor-pointer"
+                    >
+                      Ajouter
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            )}
+
           </div>
 
           {/* Section 2: Habilitations / Matrice des Droits et Visibilité */}

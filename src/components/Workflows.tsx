@@ -27,6 +27,7 @@ export default function Workflows({
   const [activeTab, setActiveTab] = useState<"tasks" | "audit">("tasks");
   const [taskCommentText, setTaskCommentText] = useState<{ [key: string]: string }>({});
   const [searchAudit, setSearchAudit] = useState("");
+  const [relanceSentText, setRelanceSentText] = useState<{ [key: string]: string }>({});
 
   const tenantTasks = tasks.filter(t => t.tenantId === currentTenant.id);
   const tenantLogs = auditLogs.filter(l => !l.tenantId || l.tenantId === currentTenant.id);
@@ -140,6 +141,28 @@ export default function Workflows({
                             <span className="bg-slate-100 px-2 py-0.5 rounded font-black uppercase tracking-wider">{task.type}</span>
                             <span className="text-slate-200">|</span>
                             <span className="font-bold uppercase tracking-wide">Responsable : {task.assignedTo} ({task.service})</span>
+                            {!isCompleted && (
+                              <>
+                                <span className="text-slate-200">|</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRelanceSentText({ ...relanceSentText, [task.id]: "✓ Relancé !" });
+                                    onAddAuditLog("SEND_TASK_REMINDER", `Relance envoyée à ${task.assignedTo} pour la tâche: ${task.title}`);
+                                    setTimeout(() => {
+                                      setRelanceSentText(prev => {
+                                        const n = { ...prev };
+                                        delete n[task.id];
+                                        return n;
+                                      });
+                                    }, 3000);
+                                  }}
+                                  className="text-indigo-600 hover:text-indigo-800 font-black uppercase tracking-widest text-[9px] cursor-pointer hover:underline"
+                                >
+                                  {relanceSentText[task.id] || "⚡ Relancer"}
+                                </button>
+                              </>
+                            )}
                             <span className="text-slate-200">|</span>
                             <span className={`font-bold uppercase tracking-wide flex items-center ${isOverdue ? "text-rose-600" : "text-slate-400"}`}>
                               <Clock size={11} className="mr-1" />

@@ -5,7 +5,8 @@ import {
 import { 
   TrendingUp, TrendingDown, Users, AlertTriangle, 
   Layers, CheckCircle, Database, ShieldAlert,
-  ArrowRight, FileText, ChevronRight, BarChart3, PieChart
+  ArrowRight, FileText, ChevronRight, BarChart3, PieChart,
+  Mail, Tv, Calendar, X
 } from "lucide-react";
 
 interface DashboardProps {
@@ -35,6 +36,19 @@ export default function Dashboard({
 }: DashboardProps) {
   const isCabinetUser = currentUser.role === "SUPER_ADMIN";
   const [dashboardView, setDashboardView] = useState<"cabinet" | "tenant">(isCabinetUser ? "cabinet" : "tenant");
+
+  // Presentation and Diffusion states
+  const [isPresentationMode, setIsPresentationMode] = useState(false);
+  const [showDiffusionModal, setShowDiffusionModal] = useState(false);
+  const [diffusionEmailList, setDiffusionEmailList] = useState("dg.fournil@entreprise.com, daf.fournil@entreprise.com");
+  const [diffusionFrequency, setDiffusionFrequency] = useState("Hebdomadaire (Lundi 8h)");
+  const [diffusionFormat, setDiffusionFormat] = useState("PDF");
+  const [selectedReports, setSelectedReports] = useState<string[]>(["Tableau de Bord de Performance", "Analyse des Écarts de Clôture"]);
+  const [diffusionSchedules, setDiffusionSchedules] = useState<any[]>([
+    { id: "1", reports: ["Tableau de Bord de Performance"], format: "PDF", frequency: "Hebdomadaire (Lundi 8h)", emails: "dir.general@fournil.com", status: "Actif" }
+  ]);
+  const [diffusionStatusMsg, setDiffusionStatusMsg] = useState("");
+  const [diffusionLoading, setDiffusionLoading] = useState(false);
 
   // Calculate Tenant KPIs
   const tenantBudgets = budgets.filter(b => b.tenantId === currentTenant.id);
@@ -226,8 +240,31 @@ export default function Dashboard({
               </p>
             </div>
             
-            <div className="flex items-center space-x-3">
-              <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-md flex items-center ${
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsPresentationMode(true)}
+                className="bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest px-3.5 py-2 rounded-lg flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                title="Lancer le mode présentation plein écran"
+              >
+                <Tv size={12} className="text-indigo-400" />
+                <span>Mode Présentation</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDiffusionModal(true);
+                  setDiffusionStatusMsg("");
+                }}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-widest px-3.5 py-2 rounded-lg flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                title="Paramétrer la diffusion automatique des rapports par e-mail"
+              >
+                <Mail size={12} />
+                <span>Diffusion Auto</span>
+              </button>
+
+              <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg flex items-center ${
                 currentTenant.hasERP ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
               }`}>
                 <Database size={13} className="mr-1.5" />
@@ -433,6 +470,306 @@ export default function Dashboard({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODE PRESENTATION OVERLAY ================= */}
+      {isPresentationMode && (
+        <div className="fixed inset-0 bg-slate-950 text-slate-100 z-50 overflow-y-auto p-8 flex flex-col space-y-8 animate-fadeIn">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+            <div>
+              <div className="flex items-center space-x-3">
+                <span className="w-3.5 h-8 rounded-full bg-indigo-500 animate-pulse shrink-0" />
+                <h2 className="text-2xl font-black uppercase tracking-wider text-white">Mode Présentation : {currentTenant.name}</h2>
+              </div>
+              <p className="text-xs text-slate-400 mt-1 uppercase font-black tracking-widest">
+                Revue Stratégique & Tableau de Bord d'EBITDA &bull; Temps Réel
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsPresentationMode(false)}
+              className="bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black uppercase tracking-widest px-4 py-2.5 rounded-xl shadow-lg transition-colors flex items-center space-x-2 w-fit cursor-pointer"
+            >
+              <X size={14} />
+              <span>Quitter la Présentation</span>
+            </button>
+          </div>
+
+          {/* Grid of Large KPIs */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-2 shadow-xl">
+              <p className="text-xs font-black uppercase text-slate-400 tracking-widest">Chiffre d'Affaires Actuel</p>
+              <p className="text-4xl font-black text-emerald-400 mt-2">{revenueRealized.toLocaleString("fr-FR")} {currency}</p>
+              <div className="h-1 w-full bg-slate-800 rounded-full mt-3 overflow-hidden">
+                <div className="bg-emerald-400 h-full" style={{ width: "85%" }} />
+              </div>
+              <p className="text-[10px] text-slate-400 font-bold pt-1">
+                Budget initial: {revenueBudgeted.toLocaleString("fr-FR")} {currency} ({revenueVariance >= 0 ? "+" : ""}{revenueBudgeted ? ((revenueVariance/revenueBudgeted)*100).toFixed(1) : 0}%)
+              </p>
+            </div>
+
+            <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-2 shadow-xl">
+              <p className="text-xs font-black uppercase text-slate-400 tracking-widest">Charges Consommées</p>
+              <p className="text-4xl font-black text-rose-400 mt-2">{expensesRealized.toLocaleString("fr-FR")} {currency}</p>
+              <div className="h-1 w-full bg-slate-800 rounded-full mt-3 overflow-hidden">
+                <div className="bg-rose-400 h-full" style={{ width: "68%" }} />
+              </div>
+              <p className="text-[10px] text-slate-400 font-bold pt-1">
+                Budget alloué: {expensesBudgeted.toLocaleString("fr-FR")} {currency} ({expensesVariance >= 0 ? "Sous-consommé de" : "Sur-consommé de"} {expensesBudgeted ? Math.abs((expensesVariance/expensesBudgeted)*100).toFixed(1) : 0}%)
+              </p>
+            </div>
+
+            <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-2 shadow-xl">
+              <p className="text-xs font-black uppercase text-slate-400 tracking-widest">Atterrissage d'EBITDA Estimé</p>
+              <p className="text-4xl font-black text-indigo-400 mt-2">{(revenueRealized - expensesRealized).toLocaleString("fr-FR")} {currency}</p>
+              <div className="h-1 w-full bg-slate-800 rounded-full mt-3 overflow-hidden">
+                <div className="bg-indigo-400 h-full" style={{ width: "75%" }} />
+              </div>
+              <p className="text-[10px] text-slate-400 font-bold pt-1">
+                Rentabilité d'exploitation : {revenueRealized ? (((revenueRealized - expensesRealized) / revenueRealized) * 100).toFixed(1) : 0}% du CA
+              </p>
+            </div>
+          </div>
+
+          {/* Large visual Charts and insights */}
+          <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-6 shadow-xl flex-1 flex flex-col justify-center">
+            <div>
+              <h3 className="font-black text-white text-base uppercase tracking-wider">Écarts Budgétaires Globaux (Comparatif Réalisé vs Initial)</h3>
+              <p className="text-xs text-slate-400 mt-1">Comparaison consolidée des comptes généraux de l'entreprise tenant.</p>
+            </div>
+            
+            <div className="space-y-6 pt-4">
+              <div>
+                <div className="flex justify-between text-xs font-black tracking-wider mb-2 text-slate-400">
+                  <span>BUDGET INITIAL ALLOUÉ</span>
+                  <span className="text-white font-mono">{totalBudgeted.toLocaleString("fr-FR")} {currency}</span>
+                </div>
+                <div className="w-full bg-slate-800 h-8 rounded-xl overflow-hidden">
+                  <div className="bg-indigo-600 h-full rounded-xl flex items-center px-4 font-mono text-[10px] font-black text-indigo-100" style={{ width: "100%" }}>
+                    100% CIBLE
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-xs font-black tracking-wider mb-2 text-slate-400">
+                  <span>RÉALISÉ ACTUEL (ENCOURS)</span>
+                  <span className="text-white font-mono">{totalRealized.toLocaleString("fr-FR")} {currency}</span>
+                </div>
+                <div className="w-full bg-slate-800 h-8 rounded-xl overflow-hidden">
+                  <div className="bg-emerald-500 h-full rounded-xl flex items-center px-4 font-mono text-[10px] font-black text-emerald-950 transition-all duration-500" style={{ width: `${Math.min(100, totalBudgeted ? (totalRealized / totalBudgeted) * 100 : 0)}%` }}>
+                    {totalBudgeted ? ((totalRealized / totalBudgeted) * 100).toFixed(1) : 0}% CONSOMMÉ
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-6 border-t border-slate-800/60 mt-4 text-xs">
+              <div className="space-y-2">
+                <span className="font-black text-indigo-400 uppercase tracking-wider block">Diagnostics & Insights</span>
+                <p className="text-slate-400 leading-relaxed font-medium">
+                  Le niveau d'exécution budgétaire est satisfaisant. Les écarts constatés sur la période de clôture sont en cours de justification par les opérationnels métiers de {currentTenant.name}.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <span className="font-black text-emerald-400 uppercase tracking-wider block">Sécurité des Données</span>
+                <p className="text-slate-400 leading-relaxed font-medium">
+                  Cet écran est isolé et chiffré dans le schéma client <code className="bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded font-mono font-bold">{currentTenant.dbSchema}</code>. Aucune fuite inter-locataires n'est possible.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL DIFFUSION AUTOMATIQUE ================= */}
+      {showDiffusionModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-6 relative max-h-[90vh] overflow-y-auto">
+            
+            <button
+              type="button"
+              onClick={() => setShowDiffusionModal(false)}
+              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-950 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="flex items-center space-x-2.5">
+              <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+                <Calendar size={20} />
+              </div>
+              <div>
+                <h3 className="font-black text-[#0F172A] text-sm uppercase tracking-wide">Diffusion Automatique de Rapports</h3>
+                <p className="text-[11px] text-slate-500 font-medium">Configurez les envois périodiques de vos rapports financiers par e-mail en toute sécurité.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              
+              {/* Form panel */}
+              <div className="space-y-4">
+                <span className="text-[10px] font-black uppercase text-indigo-700 tracking-wider block border-b border-slate-100 pb-1">Paramètres d'envoi</span>
+                
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">E-mails des Destinataires (Séparés par virgules)</label>
+                    <input
+                      type="text"
+                      value={diffusionEmailList}
+                      onChange={(e) => setDiffusionEmailList(e.target.value)}
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">Fréquence d'envoi</label>
+                      <select
+                        value={diffusionFrequency}
+                        onChange={(e) => setDiffusionFrequency(e.target.value)}
+                        className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-900"
+                      >
+                        <option value="Quotidien (À 18h)">Quotidien (À 18h)</option>
+                        <option value="Hebdomadaire (Lundi 8h)">Hebdomadaire (Lundi 8h)</option>
+                        <option value="Mensuel (Le 1er à 8h)">Mensuel (Le 1er à 8h)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">Format export</label>
+                      <select
+                        value={diffusionFormat}
+                        onChange={(e) => setDiffusionFormat(e.target.value)}
+                        className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-900"
+                      >
+                        <option value="PDF">Fichier PDF (.pdf)</option>
+                        <option value="XLSX">Excel (.xlsx)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">Sélection des rapports à inclure</label>
+                    <div className="space-y-1.5 mt-1">
+                      {["Tableau de Bord de Performance", "Analyse des Écarts de Clôture", "Cartographie des Coûts ABC"].map((rep) => {
+                        const isChecked = selectedReports.includes(rep);
+                        return (
+                          <label key={rep} className="flex items-center space-x-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {
+                                if (isChecked) {
+                                  setSelectedReports(selectedReports.filter(x => x !== rep));
+                                } else {
+                                  setSelectedReports([...selectedReports, rep]);
+                                }
+                              }}
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span>{rep}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!diffusionEmailList.trim()) return;
+                      const newSched = {
+                        id: Date.now().toString(),
+                        reports: [...selectedReports],
+                        format: diffusionFormat,
+                        frequency: diffusionFrequency,
+                        emails: diffusionEmailList,
+                        status: "Actif"
+                      };
+                      setDiffusionSchedules([...diffusionSchedules, newSched]);
+                      setDiffusionStatusMsg("✓ Nouvelle planification enregistrée avec succès !");
+                    }}
+                    className="flex-1 bg-[#0F172A] hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider py-2 rounded-lg cursor-pointer text-center"
+                  >
+                    Enregistrer la planif
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={diffusionLoading}
+                    onClick={() => {
+                      setDiffusionLoading(true);
+                      setDiffusionStatusMsg("Génération des rapports et envoi en cours...");
+                      setTimeout(() => {
+                        setDiffusionLoading(false);
+                        setDiffusionStatusMsg(`✓ Succès ! Rapports (${selectedReports.join(", ")}) envoyés à [${diffusionEmailList}] au format ${diffusionFormat} !`);
+                      }, 1500);
+                    }}
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider py-2 rounded-lg cursor-pointer text-center flex items-center justify-center space-x-1"
+                  >
+                    {diffusionLoading ? "Envoi..." : "Diffuser maintenant"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Schedules active panel */}
+              <div className="space-y-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider block border-b border-slate-200 pb-1">Planifications Actives</span>
+                
+                <div className="space-y-3 overflow-y-auto max-h-[250px]">
+                  {diffusionSchedules.map((sched) => (
+                    <div key={sched.id} className="bg-white p-3 rounded-xl border border-slate-150 relative space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setDiffusionSchedules(diffusionSchedules.filter(s => s.id !== sched.id))}
+                        className="absolute top-2 right-2 text-slate-400 hover:text-rose-600 text-xs font-black cursor-pointer"
+                        title="Supprimer la planification"
+                      >
+                        &times;
+                      </button>
+
+                      <span className="inline-block bg-indigo-50 text-indigo-700 text-[8px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded">
+                        {sched.frequency}
+                      </span>
+                      <p className="text-[10px] font-extrabold text-slate-800 uppercase mt-1">Rapports : {sched.reports.join(", ")}</p>
+                      <p className="text-[9px] text-slate-400 font-mono mt-0.5">Destinataires : {sched.emails}</p>
+                      <p className="text-[9px] text-indigo-600 font-bold mt-1">Format : {sched.format} | Statut : <span className="text-emerald-600">{sched.status}</span></p>
+                    </div>
+                  ))}
+
+                  {diffusionSchedules.length === 0 && (
+                    <p className="text-xs text-slate-400 italic text-center py-8">Aucun envoi automatique configuré pour le moment.</p>
+                  )}
+                </div>
+              </div>
+
+            </div>
+
+            {diffusionStatusMsg && (
+              <div className={`p-3.5 rounded-xl text-xs font-bold ${
+                diffusionStatusMsg.startsWith("✓") 
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-100" 
+                  : "bg-indigo-50 text-indigo-800 border border-indigo-100"
+              } animate-fadeIn`}>
+                {diffusionStatusMsg}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowDiffusionModal(false)}
+                className="bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider px-4 py-2 rounded-lg cursor-pointer"
+              >
+                Fermer la fenêtre
+              </button>
+            </div>
+
           </div>
         </div>
       )}

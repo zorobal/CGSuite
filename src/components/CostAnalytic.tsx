@@ -27,6 +27,9 @@ export default function CostAnalytic({
   const activeKeys = allocationKeys.filter(k => k.tenantId === currentTenant.id);
   const activeCenters = costCenters.filter(c => c.tenantId === currentTenant.id);
 
+  // Mode: Production Ledger vs Explanatory Simulation
+  const [analyticMode, setAnalyticMode] = useState<"production" | "simulation">("production");
+
   // Active simulated key
   const [selectedKeyId, setSelectedKeyId] = useState<string>(activeKeys[0]?.id || "");
   const selectedKey = activeKeys.find(k => k.id === selectedKeyId);
@@ -37,7 +40,7 @@ export default function CostAnalytic({
   );
 
   // Total allocated cost pool to simulate
-  const [costPool, setCostPool] = useState<number>(150000); // 150k € base cost to split
+  const [costPool, setCostPool] = useState<number>(150000); // 150k base cost to split
 
   // Trigger when selecting another key to simulate
   const handleSelectKey = (id: string) => {
@@ -169,6 +172,8 @@ export default function CostAnalytic({
         <div className="lg:col-span-2 space-y-6">
           {selectedKey ? (
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+              
+              {/* Header block */}
               <div className="flex justify-between items-start flex-wrap gap-4 border-b border-slate-100 pb-4">
                 <div>
                   <h3 className="font-black text-[#0F172A] text-base uppercase tracking-tight">Moteur d'Affectation & d'Impact Analytique</h3>
@@ -188,86 +193,185 @@ export default function CostAnalytic({
                 </div>
               </div>
 
-              {/* Sliders workspace */}
-              <div className="space-y-4">
-                {(Object.keys(tempDistribution) as ServiceType[]).map(service => {
-                  const pct = tempDistribution[service] || 0;
-                  const allocatedCost = (costPool * pct) / 100;
-                  const originalPct = selectedKey.distribution[service] || 0;
-                  const diffPct = pct - originalPct;
+              {/* DUAL MODE TABS: Production vs Simulation */}
+              <div className="flex border-b border-slate-100 pb-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnalyticMode("production");
+                    // Reset sliders to original key distribution values
+                    setTempDistribution(selectedKey.distribution);
+                  }}
+                  className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
+                    analyticMode === "production"
+                      ? "border-emerald-600 text-emerald-800"
+                      : "border-transparent text-slate-400 hover:text-slate-600"
+                  }`}
+                >
+                  RÉPARTITION PRODUCTION ACTIVE (v{selectedKey.historyVersion})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyticMode("simulation")}
+                  className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
+                    analyticMode === "simulation"
+                      ? "border-indigo-600 text-indigo-800"
+                      : "border-transparent text-slate-400 hover:text-slate-600"
+                  }`}
+                >
+                  SIMULATION EXPLICATIVE & AJUSTEMENTS
+                </button>
+              </div>
 
-                  return (
-                    <div key={service} className="space-y-3 bg-slate-50/50 p-4 rounded-xl border border-slate-200">
-                      <div className="flex justify-between text-xs font-bold uppercase tracking-wider">
-                        <span className="text-slate-800">{service}</span>
-                        <div className="space-x-3 text-right">
-                          <span className="text-indigo-600 font-black font-mono">{pct}%</span>
-                          <span className="text-slate-500 font-bold">({allocatedCost.toLocaleString("fr-FR")} {currency})</span>
-                          {diffPct !== 0 && (
-                            <span className={`text-[9px] px-2 py-0.5 rounded font-black uppercase ${
-                              diffPct > 0 ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"
-                            }`}>
-                              {diffPct > 0 ? `+${diffPct}` : diffPct}% vs initial
+              {/* Mode Rendering */}
+              {analyticMode === "production" ? (
+                <div className="space-y-4">
+                  <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-xl flex items-start space-x-3 text-xs">
+                    <CheckCircle className="text-emerald-700 shrink-0 mt-0.5" size={16} />
+                    <div>
+                      <h4 className="font-black text-emerald-900 uppercase tracking-wider">Valeurs Officielles Appliquées</h4>
+                      <p className="text-[11px] text-emerald-800 mt-1 leading-relaxed">
+                        Ces clés de répartition sont verrouillées dans le grand livre de production. Pour modéliser de nouveaux scénarios sans affecter la comptabilité réelle, basculez vers l'onglet <strong>Simulation Explicative</strong> ci-dessus.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {(Object.keys(selectedKey.distribution) as ServiceType[]).map(service => {
+                      const pct = selectedKey.distribution[service] || 0;
+                      const allocatedCost = (costPool * pct) / 100;
+
+                      return (
+                        <div key={service} className="p-4 bg-slate-50 border border-slate-150 rounded-xl flex items-center justify-between text-xs">
+                          <div>
+                            <span className="font-extrabold text-slate-800 uppercase tracking-tight">{service}</span>
+                            <p className="text-[10px] text-slate-400 font-bold mt-1 uppercase">Indicateur : {selectedKey.baseCalculation}</p>
+                          </div>
+                          
+                          <div className="flex items-center space-x-4">
+                            <div className="text-right">
+                              <p className="font-black text-slate-900">{pct}%</p>
+                              <p className="text-[10px] text-slate-500 font-mono font-bold">{allocatedCost.toLocaleString("fr-FR")} {currency}</p>
+                            </div>
+                            <span className="bg-emerald-100 text-emerald-800 text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded">
+                              Appliqué
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                /* SIMULATION ACTIVE MODE WORKSPACE */
+                <div className="space-y-6">
+                  <div className="p-4 bg-indigo-50 border border-indigo-100 rounded-xl flex items-start space-x-3 text-xs">
+                    <Sliders className="text-indigo-700 shrink-0 mt-0.5" size={16} />
+                    <div>
+                      <h4 className="font-black text-indigo-900 uppercase tracking-wider">Modélisation Explanatoire</h4>
+                      <p className="text-[11px] text-indigo-800 mt-1 leading-relaxed">
+                        Ajustez les réglettes ci-dessous pour simuler d'autres hypothèses de répartition analytique. Une fois la clé équilibrée à 100%, vous pourrez valider et appliquer la nouvelle version en production.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Sliders workspace */}
+                  <div className="space-y-4">
+                    {(Object.keys(tempDistribution) as ServiceType[]).map(service => {
+                      const pct = tempDistribution[service] || 0;
+                      const allocatedCost = (costPool * pct) / 100;
+                      const originalPct = selectedKey.distribution[service] || 0;
+                      const diffPct = pct - originalPct;
+
+                      return (
+                        <div key={service} className="space-y-3 bg-slate-50/50 p-4 rounded-xl border border-slate-200">
+                          <div className="flex justify-between text-xs font-bold uppercase tracking-wider">
+                            <span className="text-slate-800">{service}</span>
+                            <div className="space-x-3 text-right">
+                              <span className="text-indigo-600 font-black font-mono">{pct}%</span>
+                              <span className="text-slate-500 font-bold">({allocatedCost.toLocaleString("fr-FR")} {currency})</span>
+                              {diffPct !== 0 && (
+                                <span className={`text-[9px] px-2 py-0.5 rounded font-black uppercase ${
+                                  diffPct > 0 ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"
+                                }`}>
+                                  {diffPct > 0 ? `+${diffPct}` : diffPct}% vs initial
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center space-x-4">
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              value={pct}
+                              onChange={(e) => handleSliderChange(service, parseInt(e.target.value))}
+                              className="flex-1 accent-indigo-600 h-1 bg-slate-200 rounded-lg cursor-pointer"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Verification total */}
+                  {(() => {
+                    const total = (Object.keys(tempDistribution) as ServiceType[]).reduce(
+                      (sum, s) => sum + (tempDistribution[s] || 0),
+                      0
+                    );
+                    return (
+                      <div className="p-4 rounded-xl border flex justify-between items-center flex-wrap gap-4 bg-slate-50 border-slate-200">
+                        <div className="flex items-center space-x-2 text-xs">
+                          {total === 100 ? (
+                            <span className="text-emerald-700 font-black flex items-center space-x-1.5 uppercase tracking-wider text-[10px]">
+                              <CheckCircle size={15} />
+                              <span>Clé équilibrée (Total 100%)</span>
+                            </span>
+                          ) : (
+                            <span className="text-rose-700 font-black flex items-center space-x-1.5 uppercase tracking-wider text-[10px]">
+                              <AlertTriangle size={15} />
+                              <span>Total asymétrique ({total}%). Veuillez rééquilibrer.</span>
                             </span>
                           )}
                         </div>
+
+                        <div className="flex space-x-3">
+                          <button
+                            type="button"
+                            onClick={handleNormalizeWeights}
+                            className="bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 font-black uppercase tracking-wider px-4 py-2 rounded text-[10px] transition-colors cursor-pointer"
+                          >
+                            Équilibrer à 100%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const services = Object.keys(tempDistribution) as ServiceType[];
+                              const sumTotal = services.reduce((acc, s) => acc + (tempDistribution[s] || 0), 0);
+
+                              if (sumTotal !== 100) {
+                                alert("Le total doit faire exactement 100% pour être validé. Cliquez sur 'Équilibrer' pour corriger.");
+                                return;
+                              }
+                              
+                              // Trigger update
+                              handleValidateNewKey();
+                              // Switch back to production ledger view
+                              setAnalyticMode("production");
+                            }}
+                            className="bg-indigo-600 text-white hover:bg-indigo-700 font-black uppercase tracking-wider px-4 py-2 rounded text-[10px] transition-colors flex items-center space-x-1.5 cursor-pointer shadow-sm"
+                          >
+                            <RefreshCw size={13} />
+                            <span>Valider la clé v{selectedKey.historyVersion + 1}</span>
+                          </button>
+                        </div>
                       </div>
-
-                      <div className="flex items-center space-x-4">
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={pct}
-                          onChange={(e) => handleSliderChange(service, parseInt(e.target.value))}
-                          className="flex-1 accent-indigo-600 h-1 bg-slate-200 rounded-lg cursor-pointer"
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Verification total */}
-              {(() => {
-                const total = (Object.keys(tempDistribution) as ServiceType[]).reduce(
-                  (sum, s) => sum + (tempDistribution[s] || 0),
-                  0
-                );
-                return (
-                  <div className="p-4 rounded-xl border flex justify-between items-center flex-wrap gap-4 bg-slate-50 border-slate-200">
-                    <div className="flex items-center space-x-2 text-xs">
-                      {total === 100 ? (
-                        <span className="text-emerald-700 font-black flex items-center space-x-1.5 uppercase tracking-wider text-[10px]">
-                          <CheckCircle size={15} />
-                          <span>Clé équilibrée (Total 100%)</span>
-                        </span>
-                      ) : (
-                        <span className="text-rose-700 font-black flex items-center space-x-1.5 uppercase tracking-wider text-[10px]">
-                          <AlertTriangle size={15} />
-                          <span>Total asymétrique ({total}%). Veuillez rééquilibrer.</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex space-x-3">
-                      <button
-                        onClick={handleNormalizeWeights}
-                        className="bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 font-black uppercase tracking-wider px-4 py-2 rounded text-[10px] transition-colors cursor-pointer"
-                      >
-                        Équilibrer à 100%
-                      </button>
-                      <button
-                        onClick={handleValidateNewKey}
-                        className="bg-indigo-600 text-white hover:bg-indigo-700 font-black uppercase tracking-wider px-4 py-2 rounded text-[10px] transition-colors flex items-center space-x-1.5 cursor-pointer shadow-sm"
-                      >
-                        <RefreshCw size={13} />
-                        <span>Valider la clé v{selectedKey.historyVersion + 1}</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
+                    );
+                  })()}
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-slate-400 text-center py-12 font-bold uppercase tracking-widest text-xs">Sélectionnez une clé de répartition pour visualiser l'affectation analytique active.</p>
