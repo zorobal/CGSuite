@@ -3,7 +3,7 @@ import { Tenant, User, Role, Droit, ServiceType } from "../types";
 import { 
   Shield, Key, Users, Eye, EyeOff, Lock, CheckCircle2, 
   HelpCircle, AlertCircle, RefreshCw, Coins, Settings, 
-  PlusCircle, Copy, Trash2, ShieldAlert, Sparkles, Sliders 
+  PlusCircle, Copy, Trash2, ShieldAlert, Sparkles, Sliders, Edit
 } from "lucide-react";
 
 interface AdminPanelProps {
@@ -68,6 +68,24 @@ export default function AdminPanel({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // Edit mode for existing collaborator (User CRUD: Update)
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserEmail, setEditUserEmail] = useState("");
+  const [editUserPassword, setEditUserPassword] = useState("");
+  const [editUserFonction, setEditUserFonction] = useState("");
+  const [editUserRoleId, setEditUserRoleId] = useState("");
+
+  // Edit mode for Role (Role CRUD: Update)
+  const [editingRole, setEditingRole] = useState<Role | null>(null);
+  const [editRoleName, setEditRoleName] = useState("");
+  const [editRoleDesc, setEditRoleDesc] = useState("");
+
+  // Password check for user switching
+  const [switchingUser, setSwitchingUser] = useState<User | null>(null);
+  const [switchPasswordInput, setSwitchPasswordInput] = useState("");
+  const [switchError, setSwitchError] = useState("");
+
   // Handle active user switches (Simulator mode)
   const handleSwitchUserSimulated = (user: User) => {
     onUpdateCurrentUser(user);
@@ -89,6 +107,97 @@ export default function AdminPanel({
       onUpdateUsers(updated);
       setMfaLoadingUserId(null);
     }, 600);
+  };
+
+  // Collaborator editing helper functions (User CRUD)
+  const startEditUser = (u: User) => {
+    setEditingUserId(u.id);
+    setEditUserName(u.name);
+    setEditUserEmail(u.email);
+    setEditUserPassword(u.password || "password");
+    setEditUserFonction(u.fonction || "");
+    setEditUserRoleId(u.roleId || "");
+  };
+
+  const handleSaveUserEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editUserName.trim() || !editUserEmail.trim()) {
+      setErrorMessage("Veuillez renseigner le nom complet et l'email.");
+      return;
+    }
+
+    const updated = users.map(u => {
+      if (u.id === editingUserId) {
+        return {
+          ...u,
+          name: editUserName.trim(),
+          email: editUserEmail.trim(),
+          password: editUserPassword,
+          fonction: editUserFonction.trim() || "Collaborateur",
+          roleId: editUserRoleId
+        };
+      }
+      return u;
+    });
+
+    onUpdateUsers(updated);
+    onAddAuditLog("UPDATE_COMPANY_USER", `Modification du collaborateur "${editUserName}"`);
+    setEditingUserId(null);
+    setSuccessMessage(`Collaborateur "${editUserName}" mis à jour.`);
+    setTimeout(() => setSuccessMessage(null), 3000);
+  };
+
+  const handleDeleteUser = (u: User) => {
+    if (confirm(`Êtes-vous certain de vouloir supprimer définitivement le collaborateur "${u.name}" ?`)) {
+      const updated = users.filter(usr => usr.id !== u.id);
+      onUpdateUsers(updated);
+      onAddAuditLog("DELETE_COMPANY_USER", `Suppression du collaborateur "${u.name}"`);
+      setSuccessMessage(`Collaborateur "${u.name}" supprimé.`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+    }
+  };
+
+  // Role editing helper functions (Role CRUD)
+  const startEditRole = (role: Role) => {
+    setEditingRole(role);
+    setEditRoleName(role.name);
+    setEditRoleDesc(role.description || "");
+  };
+
+  const handleSaveRoleEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editRoleName.trim()) return;
+
+    const updated = roles.map(r => {
+      if (r.id === editingRole?.id) {
+        return {
+          ...r,
+          name: editRoleName.trim(),
+          description: editRoleDesc.trim()
+        };
+      }
+      return r;
+    });
+
+    onUpdateRoles(updated);
+    onAddAuditLog("UPDATE_CUSTOM_ROLE_INFO", `Renommage du rôle "${editingRole?.name}" en "${editRoleName.trim()}"`);
+    setEditingRole(null);
+    setSuccessMessage(`Rôle "${editRoleName}" mis à jour.`);
+    setTimeout(() => setSuccessMessage(null), 3000);
+  };
+
+  const handleConfirmSwitch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!switchingUser) return;
+    
+    if (switchPasswordInput === switchingUser.password) {
+      handleSwitchUserSimulated(switchingUser);
+      setSwitchingUser(null);
+      setSwitchPasswordInput("");
+      setSwitchError("");
+    } else {
+      setSwitchError("❌ Mot de passe incorrect pour " + switchingUser.name);
+    }
   };
 
   // Handle Currency change
@@ -374,6 +483,23 @@ export default function AdminPanel({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Mot de passe initial</label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Attribuer un mot de passe"
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white"
+                    />
+                  </div>
+                  <div className="flex items-end text-[10px] text-slate-400 font-medium">
+                    Le collaborateur pourra modifier son mot de passe lors de sa session.
+                  </div>
+                </div>
+
                 <div className="flex justify-end gap-2">
                   <button
                     type="submit"
@@ -396,6 +522,88 @@ export default function AdminPanel({
               {tenantUsers.map(u => {
                 const isCurrentSim = u.id === currentUser.id;
                 const userRole = roles.find(r => r.id === u.roleId);
+
+                if (editingUserId === u.id) {
+                  return (
+                    <form onSubmit={handleSaveUserEdit} key={u.id} className="p-4 bg-indigo-50/50 border-l-4 border-indigo-600 space-y-3 animate-fadeIn">
+                      <div className="text-[10px] font-black uppercase text-indigo-700 tracking-wider">Modifier le Collaborateur</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Nom Complet</label>
+                          <input
+                            type="text"
+                            required
+                            value={editUserName}
+                            onChange={(e) => setEditUserName(e.target.value)}
+                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Email Pro</label>
+                          <input
+                            type="email"
+                            required
+                            value={editUserEmail}
+                            onChange={(e) => setEditUserEmail(e.target.value)}
+                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Fonction</label>
+                          <input
+                            type="text"
+                            value={editUserFonction}
+                            onChange={(e) => setEditUserFonction(e.target.value)}
+                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Mot de passe</label>
+                          <input
+                            type="text"
+                            required
+                            value={editUserPassword}
+                            onChange={(e) => setEditUserPassword(e.target.value)}
+                            className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Rôle Porteur</label>
+                          {u.role === "ADMIN_ENTREPRISE" ? (
+                            <span className="block px-2 py-1 text-xs font-bold text-slate-500 bg-slate-100 rounded">Administrateur (Fixe)</span>
+                          ) : (
+                            <select
+                              value={editUserRoleId}
+                              onChange={(e) => setEditUserRoleId(e.target.value)}
+                              className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                            >
+                              {tenantRoles.map(r => (
+                                <option key={r.id} value={r.id}>{r.name}</option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="submit"
+                          className="bg-indigo-600 hover:bg-indigo-500 text-white text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded cursor-pointer"
+                        >
+                          Enregistrer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingUserId(null)}
+                          className="bg-slate-200 text-slate-700 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    </form>
+                  );
+                }
 
                 return (
                   <div key={u.id} className={`p-4 flex items-center justify-between flex-wrap gap-4 ${
@@ -421,6 +629,24 @@ export default function AdminPanel({
 
                     <div className="flex items-center space-x-2">
                       <button
+                        onClick={() => startEditUser(u)}
+                        className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                        title="Modifier le collaborateur"
+                      >
+                        <Edit size={12} />
+                      </button>
+
+                      {u.role !== "ADMIN_ENTREPRISE" && (
+                        <button
+                          onClick={() => handleDeleteUser(u)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                          title="Supprimer le collaborateur"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+
+                      <button
                         onClick={() => handleToggleMFA(u)}
                         disabled={mfaLoadingUserId === u.id}
                         className={`text-[9px] px-2.5 py-1.5 rounded-lg font-black uppercase tracking-wider transition-colors flex items-center space-x-1 border cursor-pointer ${
@@ -435,7 +661,7 @@ export default function AdminPanel({
 
                       {!isCurrentSim && (
                         <button
-                          onClick={() => handleSwitchUserSimulated(u)}
+                          onClick={() => setSwitchingUser(u)}
                           className="bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider cursor-pointer shadow-xs"
                         >
                           Incarner
@@ -524,6 +750,14 @@ export default function AdminPanel({
                   </div>
                   <div className="flex items-center space-x-1.5 shrink-0">
                     <button
+                      onClick={() => startEditRole(activeRole)}
+                      className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 p-2 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center space-x-1 shadow-xs cursor-pointer"
+                      title="Modifier les infos"
+                    >
+                      <Edit size={11} />
+                      <span className="hidden sm:inline">Modifier</span>
+                    </button>
+                    <button
                       onClick={() => handleDuplicateRole(activeRole)}
                       className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 p-2 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center space-x-1 shadow-xs cursor-pointer"
                       title="Dupliquer le rôle"
@@ -541,6 +775,41 @@ export default function AdminPanel({
                     </button>
                   </div>
                 </div>
+
+                {editingRole?.id === activeRole.id && (
+                  <form onSubmit={handleSaveRoleEdit} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3 animate-fadeIn">
+                    <span className="text-[10px] font-black uppercase text-indigo-700 tracking-wider block">Modifier le Rôle</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Nom du Rôle</label>
+                        <input
+                          type="text"
+                          required
+                          value={editRoleName}
+                          onChange={(e) => setEditRoleName(e.target.value)}
+                          className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Description</label>
+                        <input
+                          type="text"
+                          value={editRoleDesc}
+                          onChange={(e) => setEditRoleDesc(e.target.value)}
+                          className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-1.5">
+                      <button type="submit" className="bg-indigo-600 text-white text-[9px] font-black uppercase tracking-wider px-3 py-1 rounded cursor-pointer">
+                        Enregistrer
+                      </button>
+                      <button type="button" onClick={() => setEditingRole(null)} className="bg-slate-200 text-slate-700 text-[9px] font-black uppercase tracking-wider px-3 py-1 rounded cursor-pointer">
+                        Annuler
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {/* Grid Matrix Dashboard */}
                 <div>
@@ -783,6 +1052,65 @@ export default function AdminPanel({
         </div>
 
       </div>
+
+      {switchingUser && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleConfirmSwitch} className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 w-full max-w-sm space-y-4 animate-scaleUp">
+            <div className="flex items-center space-x-2 text-indigo-600">
+              <Lock size={18} />
+              <span className="text-[10px] font-black uppercase tracking-widest">Vérification de Sécurité</span>
+            </div>
+            
+            <div>
+              <h3 className="font-extrabold text-slate-900 text-sm uppercase">Saisir le mot de passe</h3>
+              <p className="text-[11px] text-slate-400 font-bold mt-1">
+                Vous tentez de vous connecter en tant que <strong className="text-slate-700">{switchingUser.name}</strong>. Veuillez saisir son mot de passe pour confirmer l'identité.
+              </p>
+            </div>
+
+            {switchError && (
+              <p className="text-[10px] text-rose-600 font-black uppercase bg-rose-50 border border-rose-250 p-2 rounded-lg">
+                {switchError}
+              </p>
+            )}
+
+            <div>
+              <input
+                type="password"
+                required
+                autoFocus
+                placeholder="Mot de passe du collaborateur"
+                value={switchPasswordInput}
+                onChange={(e) => setSwitchPasswordInput(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950 focus:ring-1 focus:ring-indigo-600 focus:outline-hidden"
+              />
+              <span className="text-[9px] text-slate-400 font-bold block mt-1.5 leading-normal">
+                (Note de test : le mot de passe est par défaut <strong className="font-black text-indigo-600">password</strong> ou celui que vous définissez)
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="submit"
+                className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-1.5 rounded-lg cursor-pointer"
+              >
+                Confirmer & Incarner
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitchingUser(null);
+                  setSwitchPasswordInput("");
+                  setSwitchError("");
+                }}
+                className="bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider px-3.5 py-1.5 rounded-lg cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

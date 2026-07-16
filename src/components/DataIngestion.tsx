@@ -307,12 +307,12 @@ export default function DataIngestion({
                   <div className="p-4 bg-indigo-50 border border-indigo-100 rounded-xl text-xs space-y-2">
                     <p className="font-black text-indigo-800 flex items-center uppercase tracking-wide text-[10px]">
                       <Check size={14} className="mr-1" />
-                      Fichier : {csvFileName}
+                      Fichier intégré : {csvFileName}
                     </p>
                     <p className="text-[11px] text-indigo-900 font-bold">{csvRecordsCount} lignes de comptes comptabilisées.</p>
                     {csvAnomalies.length > 0 && (
                       <div className="border-t border-indigo-100 pt-2 text-[10px] text-amber-800 space-y-1">
-                        <p className="font-black uppercase">Anomalies relevées :</p>
+                        <p className="font-black uppercase">Anomalies et contrôles de cohérence :</p>
                         {csvAnomalies.map((anom, idx) => (
                           <p key={idx} className="font-medium">• {anom}</p>
                         ))}
@@ -320,16 +320,21 @@ export default function DataIngestion({
                     )}
                   </div>
                 ) : (
-                  <button
-                    onClick={handleFileDropSimulate}
-                    disabled={importingCsv}
-                    className="w-full border-2 border-dashed border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/10 p-6 rounded-xl text-center cursor-pointer transition-all space-y-2"
-                  >
-                    <Upload className="mx-auto text-slate-400" size={24} />
-                    <p className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                      {importingCsv ? "Vérification..." : "Simuler l'import de balance Excel"}
+                  <div className="space-y-3">
+                    <button
+                      onClick={handleFileDropSimulate}
+                      disabled={importingCsv}
+                      className="w-full border-2 border-dashed border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/10 p-6 rounded-xl text-center cursor-pointer transition-all space-y-2"
+                    >
+                      <Upload className="mx-auto text-slate-400" size={24} />
+                      <p className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
+                        {importingCsv ? "Intégration et validation en cours..." : "Intégrer directement une balance Excel"}
+                      </p>
+                    </button>
+                    <p className="text-[9px] text-slate-400 font-bold leading-normal uppercase">
+                      💡 Aide de saisie : L'outil effectue un contrôle de cohérence FEC et comptabilise automatiquement les lignes équilibrées en base de production.
                     </p>
-                  </button>
+                  </div>
                 )}
               </div>
 

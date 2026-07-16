@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { getStoredData, saveStoredData } from "./mockData";
 import { 
   Tenant, User, Budget, BudgetLine, Ecart, 
@@ -17,7 +17,7 @@ import {
   Layers, Users, TrendingUp, Cpu, Calendar, Database, 
   ShieldCheck, HelpCircle, LogOut, ChevronDown, Activity, RefreshCw,
   Sparkles, ShieldAlert, ArrowLeft, Terminal,
-  Building, FileText, Server, HardDrive, Settings
+  Building, FileText, Server, HardDrive, Settings, Lock, Unlock
 } from "lucide-react";
 
 export default function App() {
@@ -29,6 +29,12 @@ export default function App() {
   const [activeAdminTab, setActiveAdminTab] = useState<
     "dashboard" | "clients" | "contracts" | "admins" | "backup" | "supervision" | "support" | "settings" | "supabase"
   >("dashboard");
+
+  // Local session lock states
+  const [isSessionLocked, setIsSessionLocked] = useState<boolean>(false);
+  const [selectedLockUserEmail, setSelectedLockUserEmail] = useState<string>("");
+  const [lockPasswordInput, setLockPasswordInput] = useState<string>("");
+  const [lockError, setLockError] = useState<string>("");
 
   // Load state on mount
   useEffect(() => {
@@ -152,6 +158,42 @@ export default function App() {
     setCurrentUser(null);
     setCurrentTenant(null);
     setIsDemoMode(false);
+  };
+
+  // List of users available for re-authentication in the active enterprise context
+  const tenantUsers = data?.users?.filter((u: User) => {
+    if (currentTenant) {
+      return u.tenantId === currentTenant.id;
+    } else {
+      return u.role === "SUPER_ADMIN";
+    }
+  }) || [];
+
+  // Unlock the closed session overlay
+  const handleUnlockSession = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetUser = tenantUsers.find((u: User) => u.email === selectedLockUserEmail);
+    if (!targetUser) {
+      setLockError("❌ Veuillez sélectionner un collaborateur.");
+      return;
+    }
+
+    if (lockPasswordInput === (targetUser.password || "password")) {
+      setCurrentUser(targetUser);
+      setIsSessionLocked(false);
+      setLockPasswordInput("");
+      setLockError("");
+      handleAddAuditLog("UNLOCK_LOCAL_SESSION", `Session locale déverrouillée par ${targetUser.name}`, currentTenant?.id);
+    } else {
+      setLockError("❌ Mot de passe incorrect.");
+    }
+  };
+
+  const handleQuitLockedSession = () => {
+    setIsSessionLocked(false);
+    setLockPasswordInput("");
+    setLockError("");
+    handleLogout();
   };
 
   // SuperAdmin enters an enterprise workspace transversely (Section 6.2)
@@ -378,13 +420,25 @@ export default function App() {
               </div>
             </div>
             
-            <button
-              onClick={handleLogout}
-              className="text-slate-400 hover:text-rose-400 p-1 rounded-lg transition-colors cursor-pointer"
-              title="Se déconnecter"
-            >
-              <LogOut size={15} />
-            </button>
+            <div className="flex items-center space-x-1">
+              <button
+                onClick={() => {
+                  setIsSessionLocked(true);
+                  setSelectedLockUserEmail(currentUser.email);
+                }}
+                className="text-slate-400 hover:text-indigo-400 p-1.5 rounded-lg transition-colors cursor-pointer"
+                title="Fermer la session locale / Verrouiller"
+              >
+                <Lock size={14} />
+              </button>
+              <button
+                onClick={handleLogout}
+                className="text-slate-400 hover:text-rose-400 p-1.5 rounded-lg transition-colors cursor-pointer"
+                title="Se déconnecter complètement"
+              >
+                <LogOut size={14} />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -541,6 +595,83 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {/* Session Lock Screen Overlay */}
+      {isSessionLocked && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleUnlockSession} className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 w-full max-w-md space-y-5 animate-scaleUp">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center space-x-2 text-indigo-600">
+                <Lock size={18} />
+                <span className="text-[10px] font-black uppercase tracking-widest">Session Locale Verrouillée</span>
+              </div>
+              <span className="text-[9px] bg-slate-100 text-slate-500 font-black px-2 py-1 rounded uppercase">
+                {currentTenant ? currentTenant.name : "Console Cabinet"}
+              </span>
+            </div>
+
+            <div className="text-center space-y-1">
+              <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Veuillez vous réauthentifier</h2>
+              <p className="text-xs text-slate-400 font-medium leading-normal">
+                La session a été fermée ou suspendue par mesure de sécurité. Choisissez votre profil pour déverrouiller l'accès.
+              </p>
+            </div>
+
+            {lockError && (
+              <p className="text-[10px] text-rose-600 font-black uppercase bg-rose-50 border border-rose-200 p-3 rounded-xl">
+                {lockError}
+              </p>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Sélectionner votre compte</label>
+                <select
+                  required
+                  value={selectedLockUserEmail}
+                  onChange={(e) => setSelectedLockUserEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950 focus:ring-1 focus:ring-indigo-600 focus:outline-hidden"
+                >
+                  <option value="" disabled>-- Sélectionner votre profil --</option>
+                  {tenantUsers.map((u: User) => (
+                    <option key={u.id} value={u.email}>
+                      {u.name} ({u.role === "SUPER_ADMIN" ? "Cabinet SuperAdmin" : u.fonction || "Collaborateur"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Saisir le mot de passe</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Mot de passe confidentiel"
+                  value={lockPasswordInput}
+                  onChange={(e) => setLockPasswordInput(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950 focus:ring-1 focus:ring-indigo-600 focus:outline-hidden"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="submit"
+                className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider py-2.5 rounded-xl cursor-pointer shadow-xs"
+              >
+                Déverrouiller
+              </button>
+              <button
+                type="button"
+                onClick={handleQuitLockedSession}
+                className="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-black uppercase tracking-wider py-2.5 px-4 rounded-xl cursor-pointer"
+              >
+                Quitter l'Espace
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

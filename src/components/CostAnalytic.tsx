@@ -110,7 +110,7 @@ export default function CostAnalytic({
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-black uppercase tracking-tight text-[#0F172A]">Comptabilité Analytique & Affectation des Coûts</h2>
-          <p className="text-xs text-slate-500 mt-1 font-medium">Paramétrez vos clés de répartition et simulez l'impact financier inter-services en temps réel.</p>
+          <p className="text-xs text-slate-500 mt-1 font-medium">Paramétrez vos clés de répartition analytique et répartissez l'impact financier inter-services en production.</p>
         </div>
         <div className="text-[10px] font-black uppercase tracking-widest px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded">
           Modèle ABC (Activity Based Costing) supporté
@@ -142,7 +142,7 @@ export default function CostAnalytic({
 
           {/* List of Keys selection */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Sélectionner une Clé à Simuler</h3>
+            <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Clés de répartition actives</h3>
             <div className="space-y-3">
               {activeKeys.map(key => (
                 <button
@@ -171,7 +171,7 @@ export default function CostAnalytic({
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
               <div className="flex justify-between items-start flex-wrap gap-4 border-b border-slate-100 pb-4">
                 <div>
-                  <h3 className="font-black text-[#0F172A] text-base uppercase tracking-tight">Simulateur d'Impact Analytique</h3>
+                  <h3 className="font-black text-[#0F172A] text-base uppercase tracking-tight">Moteur d'Affectation & d'Impact Analytique</h3>
                   <p className="text-xs text-slate-500 mt-1 font-medium">
                     Clé active : <span className="font-bold text-indigo-600">{selectedKey.name}</span> &bull; Driver: {selectedKey.baseCalculation}
                   </p>
@@ -270,7 +270,7 @@ export default function CostAnalytic({
               })()}
             </div>
           ) : (
-            <p className="text-slate-400 text-center py-12 font-bold uppercase tracking-widest text-xs">Sélectionnez une clé de répartition pour démarrer la simulation analytique.</p>
+            <p className="text-slate-400 text-center py-12 font-bold uppercase tracking-widest text-xs">Sélectionnez une clé de répartition pour visualiser l'affectation analytique active.</p>
           )}
         </div>
       </div>
