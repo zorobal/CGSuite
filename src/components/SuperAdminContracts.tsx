@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FileText, ShieldCheck, Edit, Check, Calendar, Info, Users, ArrowRight, Layers } from "lucide-react";
+import { FileText, ShieldCheck, Edit, Check, Calendar, Info, Users, ArrowRight, Layers, RefreshCw } from "lucide-react";
 import { Tenant } from "../types";
 
 interface SuperAdminContractsProps {
@@ -19,6 +19,40 @@ export default function SuperAdminContracts({
   const [editOffer, setEditOffer] = useState("Avancé");
   const [editMaxUsers, setEditMaxUsers] = useState(10);
   const [editModules, setEditModules] = useState<string[]>([]);
+
+  const handleRenewContract = (tenant: Tenant) => {
+    // Extend contractEnd by 1 year
+    let baseDate = new Date();
+    if (tenant.contractEnd) {
+      const parsedEnd = new Date(tenant.contractEnd);
+      // If end date is in the future, extend from that; otherwise from today
+      if (parsedEnd > baseDate) {
+        baseDate = parsedEnd;
+      }
+    }
+    baseDate.setFullYear(baseDate.getFullYear() + 1);
+    const newEndDate = baseDate.toISOString().substring(0, 10);
+
+    const updated = tenants.map(t => {
+      if (t.id === tenant.id) {
+        return {
+          ...t,
+          contractEnd: newEndDate,
+          status: "Active" as const // Automatically ensure tenant is active
+        };
+      }
+      return t;
+    });
+
+    onUpdateTenants(updated);
+    onAddAuditLog(
+      "CONTRACT_RENEWED", 
+      `Contrat renouvelé pour 1 an supplémentaire jusqu'au ${newEndDate} pour l'entreprise "${tenant.name}"`, 
+      tenant.id
+    );
+    setFeedback(`Le contrat pour "${tenant.name}" a été renouvelé avec succès jusqu'au ${newEndDate} !`);
+    setTimeout(() => setFeedback(null), 4000);
+  };
 
   const startEditing = (tenant: Tenant) => {
     setEditingTenantId(tenant.id);
@@ -132,8 +166,8 @@ export default function SuperAdminContracts({
                       </div>
                     </div>
 
-                    {/* Action buttons */}
-                    <div className="shrink-0">
+                     {/* Action buttons */}
+                    <div className="shrink-0 flex items-center gap-2">
                       {isEditing ? (
                         <button
                           onClick={() => handleSave(tenant.id)}
@@ -143,13 +177,22 @@ export default function SuperAdminContracts({
                           <span>Enregistrer le Contrat</span>
                         </button>
                       ) : (
-                        <button
-                          onClick={() => startEditing(tenant)}
-                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center space-x-1 cursor-pointer"
-                        >
-                          <Edit size={12} />
-                          <span>Gérer le Contrat</span>
-                        </button>
+                        <>
+                          <button
+                            onClick={() => handleRenewContract(tenant)}
+                            className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center space-x-1 cursor-pointer"
+                          >
+                            <RefreshCw size={11} className="text-emerald-600" />
+                            <span>Renouveler (+1 an)</span>
+                          </button>
+                          <button
+                            onClick={() => startEditing(tenant)}
+                            className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center space-x-1 cursor-pointer"
+                          >
+                            <Edit size={11} />
+                            <span>Gérer le Contrat</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>

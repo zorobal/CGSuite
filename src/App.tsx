@@ -40,27 +40,31 @@ export default function App() {
 
   // Sync state back to localStorage when data changes
   const handleUpdateData = (key: string, value: any) => {
-    if (!data) return;
-    const updated = { ...data, [key]: value };
-    setData(updated);
-    if (!isDemoMode) {
-      saveStoredData(updated);
-    }
+    setData((prev: any) => {
+      if (!prev) return prev;
+      const updated = { ...prev, [key]: value };
+      if (!isDemoMode) {
+        saveStoredData(updated);
+      }
+      return updated;
+    });
   };
 
   const handleUpdateCurrency = (newCurrency: string) => {
-    if (!data) return;
-    const updated = { ...data, currency: newCurrency };
-    setData(updated);
-    if (!isDemoMode) {
-      saveStoredData(updated);
-      localStorage.setItem("cgsuite_currency", JSON.stringify(newCurrency));
-    }
+    setData((prev: any) => {
+      if (!prev) return prev;
+      const updated = { ...prev, currency: newCurrency };
+      if (!isDemoMode) {
+        saveStoredData(updated);
+        localStorage.setItem("cgsuite_currency", JSON.stringify(newCurrency));
+      }
+      return updated;
+    });
   };
 
   // Helper to append a secure Audit Log
   const handleAddAuditLog = (action: string, target: string, tenantId?: string) => {
-    if (!data || !currentUser) return;
+    if (!currentUser) return;
     const newLog: AuditLog = {
       id: `log-custom-${Date.now()}`,
       tenantId: tenantId || currentTenant?.id || undefined,
@@ -71,7 +75,14 @@ export default function App() {
       timestamp: new Date().toISOString().replace("T", " ").substring(0, 19),
       ipAddress: "194.254.12.87" // Simulated VPN cabinet IP
     };
-    handleUpdateData("auditLogs", [newLog, ...data.auditLogs]);
+    setData((prev: any) => {
+      if (!prev) return prev;
+      const updated = { ...prev, auditLogs: [newLog, ...prev.auditLogs] };
+      if (!isDemoMode) {
+        saveStoredData(updated);
+      }
+      return updated;
+    });
   };
 
   // Login Success handler

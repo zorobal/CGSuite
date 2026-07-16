@@ -102,7 +102,7 @@ export default function SuperAdminSupabase({ onAddAuditLog }: SuperAdminSupabase
     const sqlText = `-- Schema d'initialisation PostgreSQL Supabase pour CGSuite
 -- Permet de recreer les tables avec isolation Multi-Tenant
 
-CREATE TABLE public.tenants (
+CREATE TABLE IF NOT EXISTS public.tenants (
     id VARCHAR(50) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     sector VARCHAR(100) NOT NULL,
@@ -132,7 +132,7 @@ CREATE TABLE public.tenants (
     fiscal_year_start DATE NOT NULL
 );
 
-CREATE TABLE public.users (
+CREATE TABLE IF NOT EXISTS public.users (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
@@ -144,7 +144,7 @@ CREATE TABLE public.users (
     fonction VARCHAR(255)
 );
 
-CREATE TABLE public.budgets (
+CREATE TABLE IF NOT EXISTS public.budgets (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     exercice VARCHAR(4) NOT NULL,
@@ -154,7 +154,7 @@ CREATE TABLE public.budgets (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE public.budget_lines (
+CREATE TABLE IF NOT EXISTS public.budget_lines (
     id VARCHAR(50) PRIMARY KEY,
     budget_id VARCHAR(50) REFERENCES public.budgets(id) ON DELETE CASCADE,
     rubrique VARCHAR(100) NOT NULL,
@@ -163,7 +163,7 @@ CREATE TABLE public.budget_lines (
     type_ligne VARCHAR(50) CHECK (type_ligne IN ('budget', 'reel'))
 );
 
-CREATE TABLE public.cost_centers (
+CREATE TABLE IF NOT EXISTS public.cost_centers (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     code VARCHAR(50) NOT NULL,
@@ -171,7 +171,7 @@ CREATE TABLE public.cost_centers (
     nature VARCHAR(100) DEFAULT 'Operationnel'
 );
 
-CREATE TABLE public.allocation_keys (
+CREATE TABLE IF NOT EXISTS public.allocation_keys (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     source_center_id VARCHAR(50) REFERENCES public.cost_centers(id) ON DELETE CASCADE,
@@ -179,7 +179,7 @@ CREATE TABLE public.allocation_keys (
     is_active BOOLEAN DEFAULT TRUE
 );
 
-CREATE TABLE public.audit_logs (
+CREATE TABLE IF NOT EXISTS public.audit_logs (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     user_id VARCHAR(50) NOT NULL,
@@ -197,6 +197,7 @@ ALTER TABLE public.budget_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS tenant_isolation_policy ON public.budgets;
 CREATE POLICY tenant_isolation_policy ON public.budgets
     FOR ALL USING (tenant_id = current_setting('app.current_tenant_id', true));`;
 
@@ -397,7 +398,7 @@ CREATE POLICY tenant_isolation_policy ON public.budgets
 {`-- Schema d'initialisation PostgreSQL Supabase pour CGSuite
 -- Permet de recreer les tables avec isolation Multi-Tenant
 
-CREATE TABLE public.tenants (
+CREATE TABLE IF NOT EXISTS public.tenants (
     id VARCHAR(50) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     sector VARCHAR(100) NOT NULL,
@@ -427,7 +428,7 @@ CREATE TABLE public.tenants (
     fiscal_year_start DATE NOT NULL
 );
 
-CREATE TABLE public.users (
+CREATE TABLE IF NOT EXISTS public.users (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
@@ -439,7 +440,7 @@ CREATE TABLE public.users (
     fonction VARCHAR(255)
 );
 
-CREATE TABLE public.budgets (
+CREATE TABLE IF NOT EXISTS public.budgets (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     exercice VARCHAR(4) NOT NULL,
@@ -449,7 +450,7 @@ CREATE TABLE public.budgets (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE public.budget_lines (
+CREATE TABLE IF NOT EXISTS public.budget_lines (
     id VARCHAR(50) PRIMARY KEY,
     budget_id VARCHAR(50) REFERENCES public.budgets(id) ON DELETE CASCADE,
     rubrique VARCHAR(100) NOT NULL,
@@ -458,7 +459,7 @@ CREATE TABLE public.budget_lines (
     type_ligne VARCHAR(50) CHECK (type_ligne IN ('budget', 'reel'))
 );
 
-CREATE TABLE public.cost_centers (
+CREATE TABLE IF NOT EXISTS public.cost_centers (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     code VARCHAR(50) NOT NULL,
@@ -466,7 +467,7 @@ CREATE TABLE public.cost_centers (
     nature VARCHAR(100) DEFAULT 'Operationnel'
 );
 
-CREATE TABLE public.allocation_keys (
+CREATE TABLE IF NOT EXISTS public.allocation_keys (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     source_center_id VARCHAR(50) REFERENCES public.cost_centers(id) ON DELETE CASCADE,
@@ -474,7 +475,7 @@ CREATE TABLE public.allocation_keys (
     is_active BOOLEAN DEFAULT TRUE
 );
 
-CREATE TABLE public.audit_logs (
+CREATE TABLE IF NOT EXISTS public.audit_logs (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
     user_id VARCHAR(50) NOT NULL,
@@ -493,6 +494,7 @@ ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
 
 -- Politique d'isolation RLS stricte par tenant_id (Clé d'application)
+DROP POLICY IF EXISTS tenant_isolation_policy ON public.budgets;
 CREATE POLICY tenant_isolation_policy ON public.budgets
     FOR ALL USING (tenant_id = current_setting('app.current_tenant_id', true));`}
           </pre>
