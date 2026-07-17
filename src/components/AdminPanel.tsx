@@ -3,7 +3,8 @@ import { Tenant, User, Role, Droit, ServiceType } from "../types";
 import { 
   Shield, Key, Users, Eye, EyeOff, Lock, CheckCircle2, 
   HelpCircle, AlertCircle, RefreshCw, Coins, Settings, 
-  PlusCircle, Copy, Trash2, ShieldAlert, Sparkles, Sliders, Edit
+  PlusCircle, Copy, Trash2, ShieldAlert, Sparkles, Sliders, Edit,
+  Database, Download, Upload
 } from "lucide-react";
 
 interface AdminPanelProps {
@@ -46,8 +47,8 @@ export default function AdminPanel({
   // MFA simulation loader
   const [mfaLoadingUserId, setMfaLoadingUserId] = useState<string | null>(null);
 
-  // Sub tab for Section 1 (Collaborateurs vs Organigramme vs Services vs Templates)
-  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme" | "services" | "templates">("collaborateurs");
+  // Sub tab for Section 1 (Collaborateurs vs Organigramme vs Services vs Templates vs Persistance)
+  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme" | "services" | "templates" | "persistance">("collaborateurs");
 
   const downloadTemplate = (type: "saisie_csv" | "saisie_excel" | "ocr_csv" | "ocr_excel") => {
     let filename = "";
@@ -704,6 +705,17 @@ export default function AdminPanel({
                   }`}
                 >
                   Gabarits d'Importation
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminActiveTab("persistance")}
+                  className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all cursor-pointer ${
+                    adminActiveTab === "persistance"
+                      ? "border-indigo-600 text-indigo-600"
+                      : "border-transparent text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Persistance & Sauvegardes
                 </button>
               </div>
 
@@ -1537,6 +1549,162 @@ export default function AdminPanel({
                     <div className="bg-white p-3 rounded-lg border border-slate-150 text-[10px] font-bold text-slate-600 font-mono overflow-x-auto space-y-1">
                       <p className="text-amber-600 uppercase font-black text-[9px] mb-1">En-têtes Factures OCR :</p>
                       <code>Date Facture | Numéro Facture | Fournisseur | Code Compte | Service | Montant HT | TVA | Montant TTC | Statut</code>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* MODE 5: PERSISTANCE & SAUVEGARDES (VERCEL FIX) */}
+            {adminActiveTab === "persistance" && (
+              <div className="space-y-6 animate-fadeIn">
+                <div className="bg-slate-950 text-white p-5 rounded-2xl border border-slate-800 space-y-2">
+                  <div className="flex items-center space-x-2 text-indigo-400">
+                    <Database size={16} />
+                    <span className="text-[10px] uppercase font-black tracking-widest">Aide & Diagnostic de Persistance</span>
+                  </div>
+                  <h4 className="text-sm font-black uppercase">Pourquoi mes données disparaissent-elles après un déploiement Vercel ?</h4>
+                  <p className="text-[11px] text-slate-300 leading-relaxed font-medium">
+                    Par défaut, CGSuite utilise la mémoire sécurisée locale de votre navigateur (<code className="bg-slate-900 text-indigo-300 px-1 rounded">localStorage</code>) pour enregistrer et mémoriser vos entreprises, budgets, et configurations.
+                  </p>
+                  <p className="text-[11px] text-slate-300 leading-relaxed font-medium">
+                    Lorsque vous faites un <strong>commit ou un nouveau déploiement sur Vercel</strong>, Vercel crée une <strong>nouvelle URL de déploiement unique</strong> (par exemple, un nouveau sous-domaine temporaire). Par sécurité, les navigateurs isolent strictement le stockage local par domaine/origine : ainsi, pour votre navigateur, cette nouvelle URL est un tout nouveau site web avec une base de données locale vide !
+                  </p>
+                  <div className="p-3 bg-indigo-950/50 border border-indigo-800/50 rounded-xl text-[10px] text-indigo-200 leading-relaxed font-semibold">
+                    💡 <strong>Solution clé en main :</strong> Avant de déployer ou faire un commit sur Vercel, exportez une sauvegarde JSON ci-dessous. Une fois sur votre nouveau déploiement, importez simplement ce fichier pour retrouver instantanément toutes vos entreprises clientes et données saisies !
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Export Box */}
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center space-x-2">
+                        <Download className="text-indigo-600" size={16} />
+                        <h4 className="font-extrabold text-[#0F172A] text-xs uppercase tracking-wider font-sans">Sauvegarder / Exporter les Données</h4>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-normal font-medium">
+                        Générez et téléchargez instantanément un fichier de sauvegarde global (<code className="bg-slate-100 text-[#0F172A] px-1 rounded">.json</code>) contenant toutes vos entreprises clientes, budgets, comptes, et historiques d'audit.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const keys = [
+                            "cgsuite_tenants",
+                            "cgsuite_users",
+                            "cgsuite_budgets",
+                            "cgsuite_budget_lines",
+                            "cgsuite_ecarts",
+                            "cgsuite_cost_centers",
+                            "cgsuite_allocation_keys",
+                            "cgsuite_tasks",
+                            "cgsuite_saisie_records",
+                            "cgsuite_audit_logs",
+                            "cgsuite_roles",
+                            "cgsuite_services",
+                            "cgsuite_currency"
+                          ];
+                          const backupData: { [key: string]: any } = {};
+                          keys.forEach(k => {
+                            const val = localStorage.getItem(k);
+                            if (val) {
+                              try {
+                                backupData[k] = JSON.parse(val);
+                              } catch (e) {
+                                backupData[k] = val;
+                              }
+                            }
+                          });
+
+                          const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement("a");
+                          link.href = url;
+                          link.download = `cgsuite_backup_global_${new Date().toISOString().substring(0, 10)}.json`;
+                          document.body.appendChild(link);
+                          link.click();
+                          document.body.removeChild(link);
+                          URL.revokeObjectURL(url);
+                          
+                          onAddAuditLog("EXPORT_BACKUP_JSON", `Exportation manuelle réussie de la base de données locale (JSON)`);
+                          setSuccessMessage("✅ Sauvegarde globale exportée avec succès !");
+                          setTimeout(() => setSuccessMessage(null), 4000);
+                        } catch (err: any) {
+                          setErrorMessage(`Erreur lors de l'exportation : ${err.message}`);
+                          setTimeout(() => setErrorMessage(null), 4000);
+                        }
+                      }}
+                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider py-2.5 rounded-xl transition-all flex items-center justify-center space-x-2 shadow-xs cursor-pointer"
+                    >
+                      <Download size={13} />
+                      <span>Générer & Télécharger le fichier JSON</span>
+                    </button>
+                  </div>
+
+                  {/* Import Box */}
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center space-x-2">
+                        <Upload className="text-emerald-600" size={16} />
+                        <h4 className="font-extrabold text-[#0F172A] text-xs uppercase tracking-wider font-sans">Restaurer / Importer une Sauvegarde</h4>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-normal font-medium">
+                        Sélectionnez un fichier de sauvegarde précédemment exporté au format JSON pour restaurer instantanément l'intégralité de la base de données locale dans ce navigateur.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block">
+                        <div className="w-full border-2 border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/50 hover:bg-indigo-50/10 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer transition-all">
+                          <Upload className="text-slate-400 mb-1 animate-bounce" size={16} />
+                          <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Sélectionner un fichier .json</span>
+                          <span className="text-[8px] text-slate-400 font-medium mt-1">cgsuite_backup_global_*.json</span>
+                          <input
+                            type="file"
+                            accept=".json"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+
+                              const reader = new FileReader();
+                              reader.onload = (event) => {
+                                try {
+                                  const json = JSON.parse(event.target?.result as string);
+                                  if (typeof json !== "object" || json === null) {
+                                    throw new Error("Format de fichier JSON invalide.");
+                                  }
+
+                                  let keyCount = 0;
+                                  Object.keys(json).forEach(k => {
+                                    if (k.startsWith("cgsuite_")) {
+                                      localStorage.setItem(k, typeof json[k] === "string" ? json[k] : JSON.stringify(json[k]));
+                                      keyCount++;
+                                    }
+                                  });
+
+                                  if (keyCount === 0) {
+                                    throw new Error("Le fichier ne contient pas de données CGSuite valides.");
+                                  }
+
+                                  onAddAuditLog("IMPORT_BACKUP_JSON", `Importation manuelle réussie de la base de données locale (JSON)`);
+                                  setSuccessMessage("🎉 Données restaurées avec succès ! Rechargement en cours...");
+                                  setTimeout(() => {
+                                    window.location.reload();
+                                  }, 1500);
+                                } catch (err: any) {
+                                  setErrorMessage(`❌ Échec de l'importation : ${err.message}`);
+                                  setTimeout(() => setErrorMessage(null), 5000);
+                                }
+                              };
+                              reader.readAsText(file);
+                            }}
+                            className="hidden"
+                          />
+                        </div>
+                      </label>
                     </div>
                   </div>
                 </div>
