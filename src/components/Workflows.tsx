@@ -13,6 +13,11 @@ interface WorkflowsProps {
   onUpdateTasks: (newTasks: Task[]) => void;
   onAddAuditLog: (action: string, target: string) => void;
   permissions?: any;
+  services?: string[];
+  selectedYear?: number;
+  onUpdateYear?: (year: number) => void;
+  selectedMonth?: string;
+  onUpdateMonth?: (month: string) => void;
 }
 
 export default function Workflows({
@@ -22,7 +27,8 @@ export default function Workflows({
   currentUser,
   onUpdateTasks,
   onAddAuditLog,
-  permissions
+  permissions,
+  services = []
 }: WorkflowsProps) {
   const [activeTab, setActiveTab] = useState<"tasks" | "audit">("tasks");
   const [taskCommentText, setTaskCommentText] = useState<{ [key: string]: string }>({});

@@ -30,6 +30,10 @@ export default function App() {
     "dashboard" | "clients" | "contracts" | "admins" | "backup" | "supervision" | "support" | "settings" | "supabase"
   >("dashboard");
 
+  // Global Period Filters (Dates, Years and Months)
+  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [selectedMonth, setSelectedMonth] = useState<string>("Tous");
+
   // Local session lock states
   const [isSessionLocked, setIsSessionLocked] = useState<boolean>(false);
   const [selectedLockUserEmail, setSelectedLockUserEmail] = useState<string>("");
@@ -512,6 +516,11 @@ export default function App() {
                   onNavigateToTab={setActiveTab}
                   currency={data.currency}
                   permissions={getPermissionsForTab("dashboard")}
+                  services={data.services}
+                  selectedYear={selectedYear}
+                  onUpdateYear={setSelectedYear}
+                  selectedMonth={selectedMonth}
+                  onUpdateMonth={setSelectedMonth}
                 />
               )}
 
@@ -527,6 +536,11 @@ export default function App() {
                   onAddAuditLog={handleAddAuditLog}
                   currency={data.currency}
                   permissions={getPermissionsForTab("budget")}
+                  services={data.services}
+                  selectedYear={selectedYear}
+                  onUpdateYear={setSelectedYear}
+                  selectedMonth={selectedMonth}
+                  onUpdateMonth={setSelectedMonth}
                 />
               )}
 
@@ -539,6 +553,11 @@ export default function App() {
                   onAddAuditLog={handleAddAuditLog}
                   currency={data.currency}
                   permissions={getPermissionsForTab("analytic")}
+                  services={data.services}
+                  selectedYear={selectedYear}
+                  onUpdateYear={setSelectedYear}
+                  selectedMonth={selectedMonth}
+                  onUpdateMonth={setSelectedMonth}
                 />
               )}
 
@@ -551,6 +570,11 @@ export default function App() {
                   onUpdateTasks={(tasksList) => handleUpdateData("tasks", tasksList)}
                   onAddAuditLog={handleAddAuditLog}
                   permissions={getPermissionsForTab("workflows")}
+                  services={data.services}
+                  selectedYear={selectedYear}
+                  onUpdateYear={setSelectedYear}
+                  selectedMonth={selectedMonth}
+                  onUpdateMonth={setSelectedMonth}
                 />
               )}
 
@@ -562,6 +586,11 @@ export default function App() {
                   onAddAuditLog={handleAddAuditLog}
                   currency={data.currency}
                   permissions={getPermissionsForTab("ingestion")}
+                  services={data.services}
+                  selectedYear={selectedYear}
+                  onUpdateYear={setSelectedYear}
+                  selectedMonth={selectedMonth}
+                  onUpdateMonth={setSelectedMonth}
                 />
               )}
 
@@ -589,6 +618,12 @@ export default function App() {
                   onAddAuditLog={handleAddAuditLog}
                   currency={data.currency}
                   onUpdateCurrency={handleUpdateCurrency}
+                  services={data.services}
+                  onUpdateServices={(servicesList) => handleUpdateData("services", servicesList)}
+                  selectedYear={selectedYear}
+                  onUpdateYear={setSelectedYear}
+                  selectedMonth={selectedMonth}
+                  onUpdateMonth={setSelectedMonth}
                 />
               )}
             </div>

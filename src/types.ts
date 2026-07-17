@@ -41,15 +41,7 @@ export type RoleType =
   | "CONTRIBUTEUR_METIER"
   | "LECTEUR_CLIENT";
 
-export type ServiceType = 
-  | "Direction Générale"
-  | "Finance"
-  | "Commercial"
-  | "Production"
-  | "RH"
-  | "Achats"
-  | "DSI"
-  | "Marketing";
+export type ServiceType = string;
 
 export interface Droit {
   create: boolean;
@@ -80,6 +72,7 @@ export interface User {
   role: "SUPER_ADMIN" | "ADMIN_ENTREPRISE" | "UTILISATEUR";
   tenantId?: string; // Empty for SuperAdmins unless visiting
   fonction?: string; // Informational (libre, e.g. "Responsable Recouvrement")
+  service?: string; // Associated service/department
   roleId?: string; // Reference to Custom Role (used for UTILISATEUR)
   mfaEnabled: boolean;
   status: "Active" | "Suspended" | "Inactive";

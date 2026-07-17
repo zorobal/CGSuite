@@ -17,6 +17,12 @@ interface AdminPanelProps {
   onAddAuditLog: (action: string, target: string) => void;
   currency: string;
   onUpdateCurrency: (currency: string) => void;
+  services: string[];
+  onUpdateServices: (services: string[]) => void;
+  selectedYear: number;
+  onUpdateYear: (year: number) => void;
+  selectedMonth: string;
+  onUpdateMonth: (month: string) => void;
 }
 
 export default function AdminPanel({
@@ -29,13 +35,96 @@ export default function AdminPanel({
   onUpdateRoles,
   onAddAuditLog,
   currency,
-  onUpdateCurrency
+  onUpdateCurrency,
+  services,
+  onUpdateServices,
+  selectedYear,
+  onUpdateYear,
+  selectedMonth,
+  onUpdateMonth
 }: AdminPanelProps) {
   // MFA simulation loader
   const [mfaLoadingUserId, setMfaLoadingUserId] = useState<string | null>(null);
 
-  // Sub tab for Section 1 (Collaborateurs vs Organigramme)
-  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme">("collaborateurs");
+  // Sub tab for Section 1 (Collaborateurs vs Organigramme vs Services)
+  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme" | "services">("collaborateurs");
+
+  // Departments configuration with codes, descriptions, and custom jobs/postes
+  const [departments, setDepartments] = useState<any[]>(() => {
+    const saved = localStorage.getItem("cgsuite_departments");
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    const initialDepts = [
+      {
+        id: "dept-fin",
+        name: "Finance",
+        code: "FIN",
+        description: "Clôture des comptes, élaboration des budgets, calcul de l'EBITDA et ABC Costing.",
+        color: "indigo",
+        postes: ["Directeur Financier", "Contrôleur de Gestion"]
+      },
+      {
+        id: "dept-ops",
+        name: "Production",
+        code: "OPS",
+        description: "Supervision de l'activité du fournil, suivi de la productivité et affectation des charges directes.",
+        color: "amber",
+        postes: ["Directeur des Opérations", "Responsable de Production"]
+      },
+      {
+        id: "dept-com",
+        name: "Commercial",
+        code: "COM",
+        description: "Pilotage du chiffre d'affaires, relation client, DSO et suivi des volumes de ventes.",
+        color: "emerald",
+        postes: ["Directeur Commercial"]
+      },
+      {
+        id: "dept-scm",
+        name: "Achats",
+        code: "SCM",
+        description: "Négociations fournisseurs, suivi DPO, flux logistiques d'intrants et de matières premières.",
+        color: "blue",
+        postes: ["Responsable Logistique & Achats"]
+      },
+      {
+        id: "dept-rh",
+        name: "RH",
+        code: "RH",
+        description: "Gestion administrative du personnel, recrutement, élaboration des grilles de salaire et de la paie.",
+        color: "purple",
+        postes: ["Responsable Ressources Humaines"]
+      },
+      {
+        id: "dept-dsi",
+        name: "DSI",
+        code: "DSI",
+        description: "Supervision de l'infrastructure informatique, support technique et sécurité des données.",
+        color: "teal",
+        postes: ["Directeur des Systèmes d'Information"]
+      },
+      {
+        id: "dept-mkt",
+        name: "Marketing",
+        code: "MKT",
+        description: "Stratégie de communication, gestion de la marque, réseaux sociaux et campagnes d'acquisition.",
+        color: "pink",
+        postes: ["Responsable Marketing"]
+      }
+    ];
+    localStorage.setItem("cgsuite_departments", JSON.stringify(initialDepts));
+    return initialDepts;
+  });
+
+  const saveDepartmentsToLocalStorage = (updatedDepts: any[]) => {
+    setDepartments(updatedDepts);
+    localStorage.setItem("cgsuite_departments", JSON.stringify(updatedDepts));
+  };
 
   // Company general settings
   const [companyLang, setCompanyLang] = useState<string>("Français");
@@ -67,6 +156,7 @@ export default function AdminPanel({
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("password");
   const [newUserFonction, setNewUserFonction] = useState("");
+  const [newUserService, setNewUserService] = useState(services[0] || "Production");
   const [newUserRoleId, setNewUserRoleId] = useState(tenantRoles[0]?.id || "");
 
   // Informational job titles lists for Organigramme
@@ -85,6 +175,97 @@ export default function AdminPanel({
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleDesc, setNewRoleDesc] = useState("");
 
+  // States for dynamic Services CRUD
+  const [newServiceName, setNewServiceName] = useState("");
+  const [editingServiceName, setEditingServiceName] = useState<string | null>(null);
+  const [editServiceNameInput, setEditServiceNameInput] = useState("");
+
+  // Services CRUD Helpers
+  const handleAddService = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newServiceName.trim()) return;
+    const name = newServiceName.trim();
+    if (services.includes(name)) {
+      setErrorMessage("❌ Ce service existe déjà.");
+      setTimeout(() => setErrorMessage(null), 3000);
+      return;
+    }
+
+    const updatedServices = [...services, name];
+    onUpdateServices(updatedServices);
+    
+    // Also create a department config block if it doesn't exist
+    const newDept = {
+      id: `dept-${Date.now()}`,
+      name: name,
+      code: name.substring(0, 3).toUpperCase(),
+      description: `Département ${name} nouvellement créé.`,
+      color: "purple",
+      postes: ["Responsable " + name]
+    };
+    saveDepartmentsToLocalStorage([...departments, newDept]);
+
+    onAddAuditLog("CREATE_COMPANY_SERVICE", `Création du service "${name}"`);
+    setNewServiceName("");
+    setSuccessMessage(`Service "${name}" créé avec succès.`);
+    setTimeout(() => setSuccessMessage(null), 3000);
+  };
+
+  const handleRenameService = (oldName: string) => {
+    if (!editServiceNameInput.trim()) return;
+    const newName = editServiceNameInput.trim();
+    if (newName === oldName) {
+      setEditingServiceName(null);
+      return;
+    }
+    if (services.includes(newName)) {
+      setErrorMessage("❌ Un service porte déjà ce nom.");
+      setTimeout(() => setErrorMessage(null), 3000);
+      return;
+    }
+
+    // Update services list
+    const updatedServices = services.map(s => s === oldName ? newName : s);
+    onUpdateServices(updatedServices);
+
+    // Update any users assigned to this service
+    const updatedUsers = users.map(u => u.service === oldName ? { ...u, service: newName } : u);
+    onUpdateUsers(updatedUsers);
+
+    // Update departments config
+    const updatedDepts = departments.map(d => d.name === oldName ? { ...d, name: newName } : d);
+    saveDepartmentsToLocalStorage(updatedDepts);
+
+    onAddAuditLog("RENAME_COMPANY_SERVICE", `Renommage du service "${oldName}" en "${newName}"`);
+    setEditingServiceName(null);
+    setEditServiceNameInput("");
+    setSuccessMessage(`Service "${oldName}" renommé en "${newName}".`);
+    setTimeout(() => setSuccessMessage(null), 3000);
+  };
+
+  const handleDeleteService = (serviceName: string) => {
+    // Check if users are assigned to this service
+    const assignedUsers = tenantUsers.filter(u => u.service === serviceName);
+    if (assignedUsers.length > 0) {
+      setErrorMessage(`🔒 Impossible de supprimer "${serviceName}" : ${assignedUsers.length} collaborateur(s) y sont encore affectés. Veuillez les réaffecter d'abord.`);
+      setTimeout(() => setErrorMessage(null), 6000);
+      return;
+    }
+
+    if (confirm(`Êtes-vous sûr de vouloir supprimer le service "${serviceName}" ?`)) {
+      const updatedServices = services.filter(s => s !== serviceName);
+      onUpdateServices(updatedServices);
+
+      // Also clean up department config
+      const updatedDepts = departments.filter(d => d.name !== serviceName);
+      saveDepartmentsToLocalStorage(updatedDepts);
+
+      onAddAuditLog("DELETE_COMPANY_SERVICE", `Suppression du service "${serviceName}"`);
+      setSuccessMessage(`Service "${serviceName}" supprimé.`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+    }
+  };
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -94,6 +275,7 @@ export default function AdminPanel({
   const [editUserEmail, setEditUserEmail] = useState("");
   const [editUserPassword, setEditUserPassword] = useState("");
   const [editUserFonction, setEditUserFonction] = useState("");
+  const [editUserService, setEditUserService] = useState("");
   const [editUserRoleId, setEditUserRoleId] = useState("");
 
   // Edit mode for Role (Role CRUD: Update)
@@ -136,6 +318,7 @@ export default function AdminPanel({
     setEditUserEmail(u.email);
     setEditUserPassword(u.password || "password");
     setEditUserFonction(u.fonction || "");
+    setEditUserService(u.service || services[0] || "Production");
     setEditUserRoleId(u.roleId || "");
   };
 
@@ -154,6 +337,7 @@ export default function AdminPanel({
           email: editUserEmail.trim(),
           password: editUserPassword,
           fonction: editUserFonction.trim() || "Collaborateur",
+          service: editUserService,
           roleId: editUserRoleId
         };
       }
@@ -255,6 +439,7 @@ export default function AdminPanel({
       role: "UTILISATEUR",
       tenantId: currentTenant.id,
       fonction: newUserFonction.trim() || "Collaborateur",
+      service: newUserService,
       roleId: newUserRoleId,
       mfaEnabled: false,
       status: "Active",
@@ -461,6 +646,17 @@ export default function AdminPanel({
                 >
                   Visualisation Organigramme
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminActiveTab("services")}
+                  className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all cursor-pointer ${
+                    adminActiveTab === "services"
+                      ? "border-indigo-600 text-indigo-600"
+                      : "border-transparent text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Gestion des Services
+                </button>
               </div>
 
               {adminActiveTab === "collaborateurs" && (
@@ -507,7 +703,7 @@ export default function AdminPanel({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Intitulé de Poste (Informatif)</label>
                         <select
@@ -518,6 +714,18 @@ export default function AdminPanel({
                           <option value="">-- Choisir un poste --</option>
                           {informationalPostes.map(p => (
                             <option key={p} value={p}>{p}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Service d'affectation</label>
+                        <select
+                          value={newUserService}
+                          onChange={(e) => setNewUserService(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-950"
+                        >
+                          {services.map(s => (
+                            <option key={s} value={s}>{s}</option>
                           ))}
                         </select>
                       </div>
@@ -601,7 +809,7 @@ export default function AdminPanel({
                               />
                             </div>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                             <div>
                               <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Intitulé de Poste (Informatif)</label>
                               <select
@@ -612,6 +820,18 @@ export default function AdminPanel({
                                 <option value="">-- Choisir un poste --</option>
                                 {informationalPostes.map(p => (
                                   <option key={p} value={p}>{p}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Service / Département</label>
+                              <select
+                                value={editUserService}
+                                onChange={(e) => setEditUserService(e.target.value)}
+                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded font-bold bg-white text-slate-950"
+                              >
+                                {services.map(s => (
+                                  <option key={s} value={s}>{s}</option>
                                 ))}
                               </select>
                             </div>
@@ -739,159 +959,291 @@ export default function AdminPanel({
             {adminActiveTab === "organigramme" && (
               <div className="space-y-8 animate-fadeIn">
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-1">
-                  <h4 className="text-xs font-black uppercase text-[#0F172A]">Organigramme de {currentTenant.name}</h4>
+                  <h4 className="text-xs font-black uppercase text-[#0F172A]">Organigramme dynamique de {currentTenant.name}</h4>
                   <p className="text-[11px] text-slate-500 leading-normal font-medium">
-                    Visualisation fonctionnelle en cascade de l'entreprise. Les collaborateurs de {currentTenant.name} sont cartographiés automatiquement selon leur poste informatif et leur service d'affectation.
+                    Cartographie hiérarchique interactive. Les collaborateurs sont affectés dynamiquement. Vous pouvez ajouter/supprimer des postes, définir les codes et missions de chaque département, et assigner des collaborateurs en un clic.
                   </p>
                 </div>
 
                 {/* The hierarchical visual tree structure */}
-                <div className="space-y-6 flex flex-col items-center">
+                <div className="space-y-8 flex flex-col items-center">
                   
                   {/* ROOT NODE: DIRECTION GENERALE */}
                   <div className="flex flex-col items-center relative pb-6 w-full max-w-md">
-                    <div className="bg-indigo-900 text-white border-2 border-indigo-950 p-4 rounded-2xl shadow-md text-center w-full relative z-10">
-                      <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-700/60 text-indigo-100 px-2.5 py-0.5 rounded-full">Présidence & Direction Générale</span>
-                      <h5 className="font-extrabold text-sm uppercase mt-1">Directeur Général</h5>
-                      <div className="mt-2 border-t border-indigo-800/60 pt-2 space-y-1">
+                    <div className="bg-indigo-900 text-white border-2 border-indigo-950 p-4 rounded-2xl shadow-md text-center w-full relative z-10 space-y-3">
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-700/60 text-indigo-100 px-2.5 py-0.5 rounded-full">Présidence & Direction Générale</span>
+                        <h5 className="font-extrabold text-sm uppercase mt-1">Directeur Général</h5>
+                      </div>
+                      <div className="border-t border-indigo-800/60 pt-2 space-y-2">
                         {tenantUsers.filter(u => u.fonction === "Directeur Général").length > 0 ? (
                           tenantUsers.filter(u => u.fonction === "Directeur Général").map(u => (
-                            <div key={u.id} className="text-xs font-bold text-indigo-100">{u.name} ({u.email})</div>
+                            <div key={u.id} className="text-xs font-bold text-indigo-100 bg-indigo-950/40 p-1.5 rounded-lg flex items-center justify-between gap-2">
+                              <span>{u.name} ({u.email})</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = users.map(usr => usr.id === u.id ? { ...usr, fonction: "Collaborateur" } : usr);
+                                  onUpdateUsers(updated);
+                                  onAddAuditLog("UNASSIGN_DG", `Retrait de ${u.name} du poste de Directeur Général`);
+                                }}
+                                className="text-[9px] text-indigo-300 hover:text-white font-bold"
+                              >
+                                Retirer
+                              </button>
+                            </div>
                           ))
                         ) : (
-                          <span className="text-[10px] text-indigo-200 italic font-medium">Poste vacant (attribuer via la fiche collaborateur)</span>
+                          <span className="text-[10px] text-indigo-200 italic font-medium block">Poste vacant</span>
                         )}
+
+                        <div className="pt-1">
+                          <select
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (!val) return;
+                              const updated = users.map(u => u.id === val ? { ...u, fonction: "Directeur Général" } : u);
+                              onUpdateUsers(updated);
+                              onAddAuditLog("ASSIGN_DG", `Nomination du nouveau Directeur Général`);
+                              e.target.value = "";
+                            }}
+                            className="w-full text-[10px] font-bold border border-indigo-800 rounded px-2 py-1 bg-indigo-950 text-indigo-100 focus:outline-hidden"
+                          >
+                            <option value="">+ Nommer un Directeur Général...</option>
+                            {tenantUsers
+                              .filter(u => u.fonction !== "Directeur Général")
+                              .map(u => (
+                                <option key={u.id} value={u.id}>{u.name}</option>
+                              ))}
+                          </select>
+                        </div>
                       </div>
                     </div>
                     {/* Vertical connecting line */}
-                    <div className="absolute bottom-0 w-0.5 h-6 bg-slate-300" />
+                    <div className="absolute bottom-0 w-0.5 h-8 bg-slate-300" />
                   </div>
 
-                  {/* LEVEL 2: DEPARTMENTS GRID */}
+                  {/* LEVEL 2: DEPARTMENTS GRID (Drawn dynamically from services) */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full relative">
                     
-                    {/* Horizontal connector line on wide screens */}
-                    <div className="hidden md:block absolute top-[-6px] left-1/4 right-1/4 h-0.5 bg-slate-300" />
+                    {services.map((serviceName) => {
+                      let dept = departments.find(d => d.name === serviceName);
+                      if (!dept) {
+                        dept = {
+                          id: `dept-gen-${Date.now()}`,
+                          name: serviceName,
+                          code: serviceName.substring(0, 3).toUpperCase(),
+                          description: `Département de ${serviceName}`,
+                          color: "indigo",
+                          postes: ["Responsable " + serviceName]
+                        };
+                      }
 
-                    {/* DEPT 1: FINANCE & PILOTAGE */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
-                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">Pilotage Financier</span>
-                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT FIN</span>
-                        </div>
-                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Direction Financière & Gestion</h6>
-                        <p className="text-[10px] text-slate-500 font-medium">Clôture des comptes, élaboration des budgets, calcul de l'EBITDA et ABC Costing.</p>
-                        
-                        <div className="mt-3 space-y-2">
-                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
-                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Directeur Financier</span>
-                            {tenantUsers.filter(u => u.fonction === "Directeur Financier").map(u => (
-                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
-                            ))}
-                            {tenantUsers.filter(u => u.fonction === "Directeur Financier").length === 0 && (
-                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
-                            )}
+                      const deptUsers = tenantUsers.filter(u => u.service === serviceName);
+
+                      const colorMap: {[key: string]: { bg: string, text: string, border: string, badgeBg: string }} = {
+                        indigo: { bg: "bg-indigo-50/40", text: "text-indigo-700", border: "border-indigo-200", badgeBg: "bg-indigo-100" },
+                        amber: { bg: "bg-amber-50/40", text: "text-amber-700", border: "border-amber-200", badgeBg: "bg-amber-100" },
+                        emerald: { bg: "bg-emerald-50/40", text: "text-emerald-700", border: "border-emerald-200", badgeBg: "bg-emerald-100" },
+                        blue: { bg: "bg-blue-50/40", text: "text-blue-700", border: "border-blue-200", badgeBg: "bg-blue-100" },
+                        purple: { bg: "bg-purple-50/40", text: "text-purple-700", border: "border-purple-200", badgeBg: "bg-purple-100" },
+                        teal: { bg: "bg-teal-50/40", text: "text-teal-700", border: "border-teal-200", badgeBg: "bg-teal-100" },
+                        pink: { bg: "bg-pink-50/40", text: "text-pink-700", border: "border-pink-200", badgeBg: "bg-pink-100" }
+                      };
+                      const colorClasses = colorMap[dept.color] || colorMap.indigo;
+
+                      return (
+                        <div key={dept.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 relative flex flex-col justify-between">
+                          <div>
+                            {/* Card Header */}
+                            <div className="flex items-center justify-between">
+                              <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${colorClasses.text} ${colorClasses.badgeBg}`}>
+                                {dept.name}
+                              </span>
+                              <span className="text-[9px] font-mono text-slate-400 font-bold">
+                                CODE: {dept.code}
+                              </span>
+                            </div>
+
+                            {/* Editable properties area */}
+                            <p className="text-[10px] text-slate-500 font-medium mt-2 leading-relaxed">
+                              {dept.description}
+                            </p>
+
+                            {/* Job list (Postes) inside this service */}
+                            <div className="mt-4 space-y-3">
+                              {dept.postes.map((posteName: string) => {
+                                const assignedUsers = deptUsers.filter(u => u.fonction === posteName);
+
+                                return (
+                                  <div key={posteName} className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">
+                                        Poste: {posteName}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (confirm(`Retirer le poste "${posteName}" de ce département ?`)) {
+                                            const updatedPostes = dept.postes.filter((p: string) => p !== posteName);
+                                            const updatedDepts = departments.map((d: any) => d.name === serviceName ? { ...d, postes: updatedPostes } : d);
+                                            saveDepartmentsToLocalStorage(updatedDepts);
+                                            onAddAuditLog("REMOVE_ORGANIGRAMME_POSTE", `Retrait du poste "${posteName}" du service "${serviceName}"`);
+                                          }
+                                        }}
+                                        className="text-[9px] text-slate-400 hover:text-rose-600 font-bold"
+                                        title="Supprimer ce poste"
+                                      >
+                                        &times;
+                                      </button>
+                                    </div>
+
+                                    {/* Assigned collaborators list */}
+                                    <div className="space-y-1">
+                                      {assignedUsers.length > 0 ? (
+                                        assignedUsers.map(usr => (
+                                          <div key={usr.id} className="flex items-center justify-between bg-white px-2 py-1 rounded-md border border-slate-100">
+                                            <span className="text-xs font-bold text-slate-800">{usr.name}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const updated = users.map(u => u.id === usr.id ? { ...u, fonction: "Collaborateur" } : u);
+                                                onUpdateUsers(updated);
+                                                onAddAuditLog("UNASSIGN_POSTE_USER", `Retrait de ${usr.name} du poste "${posteName}"`);
+                                              }}
+                                              className="text-[9px] text-slate-400 hover:text-slate-600 font-medium"
+                                            >
+                                              Retirer
+                                            </button>
+                                          </div>
+                                        ))
+                                      ) : (
+                                        <div className="text-[9px] text-slate-400 italic">Aucun collaborateur assigné</div>
+                                      )}
+                                    </div>
+
+                                    {/* Quick assignment dropdown */}
+                                    <div className="pt-1">
+                                      <select
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          if (!val) return;
+                                          const updated = users.map(u => u.id === val ? { ...u, fonction: posteName } : u);
+                                          onUpdateUsers(updated);
+                                          onAddAuditLog("ASSIGN_POSTE_USER", `Affectation du poste "${posteName}" à l'utilisateur`);
+                                          e.target.value = "";
+                                        }}
+                                        className="w-full text-[9px] font-bold border border-slate-200 rounded px-1.5 py-0.5 bg-white text-slate-700 focus:outline-hidden"
+                                      >
+                                        <option value="">+ Assigner un collaborateur...</option>
+                                        {deptUsers
+                                          .filter(u => u.fonction !== posteName)
+                                          .map(u => (
+                                            <option key={u.id} value={u.id}>{u.name} (Actuel: {u.fonction || 'aucun'})</option>
+                                          ))}
+                                      </select>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
+                              {/* Add custom poste to this department inline */}
+                              <div className="pt-2">
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const formEl = e.currentTarget;
+                                    const input = formEl.elements.namedItem("newPosteInput") as HTMLInputElement;
+                                    const val = input?.value?.trim();
+                                    if (!val) return;
+                                    if (dept.postes.includes(val)) {
+                                      alert("Ce poste existe déjà dans ce département.");
+                                      return;
+                                    }
+                                    const updatedPostes = [...dept.postes, val];
+                                    const updatedDepts = departments.map((d: any) => d.name === serviceName ? { ...d, postes: updatedPostes } : d);
+                                    saveDepartmentsToLocalStorage(updatedDepts);
+                                    onAddAuditLog("ADD_ORGANIGRAMME_POSTE", `Nouveau poste "${val}" dans le service "${serviceName}"`);
+                                    input.value = "";
+                                  }}
+                                  className="flex gap-1.5"
+                                >
+                                  <input
+                                    name="newPosteInput"
+                                    type="text"
+                                    placeholder="Ajouter poste..."
+                                    className="flex-1 text-[9px] px-2 py-1 border border-slate-200 rounded font-bold bg-white text-slate-900"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="bg-slate-800 hover:bg-slate-700 text-white text-[8px] font-black uppercase tracking-wider px-2 py-1 rounded"
+                                  >
+                                    +
+                                  </button>
+                                </form>
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
-                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Contrôleur de Gestion</span>
-                            {tenantUsers.filter(u => u.fonction === "Contrôleur de Gestion").map(u => (
-                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
-                            ))}
-                            {tenantUsers.filter(u => u.fonction === "Contrôleur de Gestion").length === 0 && (
-                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
-                            )}
+                          {/* Collapsible Edit parameters form */}
+                          <div className="border-t border-slate-100 pt-3 mt-2">
+                            <details className="group">
+                              <summary className="text-[9px] font-black uppercase tracking-wider text-slate-400 hover:text-slate-600 cursor-pointer list-none flex items-center justify-between">
+                                <span>Paramétrer ce service...</span>
+                                <span className="group-open:rotate-180 transition-transform">▼</span>
+                              </summary>
+                              <div className="mt-2.5 space-y-2.5 pt-2 border-t border-slate-50">
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div>
+                                    <label className="block text-[8px] font-black text-slate-400 uppercase mb-0.5">Code</label>
+                                    <input
+                                      type="text"
+                                      value={dept.code}
+                                      onChange={(e) => {
+                                        const updatedDepts = departments.map((d: any) => d.name === serviceName ? { ...d, code: e.target.value.toUpperCase() } : d);
+                                        saveDepartmentsToLocalStorage(updatedDepts);
+                                      }}
+                                      className="w-full text-[9px] px-2 py-1 border border-slate-200 rounded font-bold bg-white text-slate-900"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[8px] font-black text-slate-400 uppercase mb-0.5">Couleur</label>
+                                    <select
+                                      value={dept.color}
+                                      onChange={(e) => {
+                                        const updatedDepts = departments.map((d: any) => d.name === serviceName ? { ...d, color: e.target.value } : d);
+                                        saveDepartmentsToLocalStorage(updatedDepts);
+                                      }}
+                                      className="w-full text-[9px] px-1.5 py-1 border border-slate-200 rounded font-bold bg-white text-slate-900"
+                                    >
+                                      <option value="indigo">Bleu Foncé</option>
+                                      <option value="amber">Ambre / Orange</option>
+                                      <option value="emerald">Émeraude</option>
+                                      <option value="blue">Bleu Lumineux</option>
+                                      <option value="purple">Violet</option>
+                                      <option value="teal">Turquoise</option>
+                                      <option value="pink">Rose</option>
+                                    </select>
+                                  </div>
+                                </div>
+                                <div>
+                                  <label className="block text-[8px] font-black text-slate-400 uppercase mb-0.5">Mission / Description</label>
+                                  <textarea
+                                    value={dept.description}
+                                    onChange={(e) => {
+                                      const updatedDepts = departments.map((d: any) => d.name === serviceName ? { ...d, description: e.target.value } : d);
+                                      saveDepartmentsToLocalStorage(updatedDepts);
+                                    }}
+                                    rows={2}
+                                    className="w-full text-[9px] px-2 py-1 border border-slate-200 rounded font-bold bg-white text-slate-900 leading-normal"
+                                  />
+                                </div>
+                              </div>
+                            </details>
                           </div>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* DEPT 2: OPERATIONS & PRODUCTION */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
-                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded">Opérations</span>
-                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT OPS</span>
-                        </div>
-                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Direction Industrielle & Opérations</h6>
-                        <p className="text-[10px] text-slate-500 font-medium">Supervision de l'activité du fournil, suivi de la productivité et affectation des charges directes.</p>
-                        
-                        <div className="mt-3 space-y-2">
-                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
-                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Directeur des Opérations</span>
-                            {tenantUsers.filter(u => u.fonction === "Directeur des Opérations").map(u => (
-                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
-                            ))}
-                            {tenantUsers.filter(u => u.fonction === "Directeur des Opérations").length === 0 && (
-                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
-                            )}
-                          </div>
-
-                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
-                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Responsable de Production</span>
-                            {tenantUsers.filter(u => u.fonction === "Responsable de Production").map(u => (
-                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
-                            ))}
-                            {tenantUsers.filter(u => u.fonction === "Responsable de Production").length === 0 && (
-                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* DEPT 3: COMMERCIAL & VENTES */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
-                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Commercial & Ventes</span>
-                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT COM</span>
-                        </div>
-                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Direction Commerciale</h6>
-                        <p className="text-[10px] text-slate-500 font-medium">Pilotage du chiffre d'affaires, relation client, DSO et suivi des volumes de ventes.</p>
-                        
-                        <div className="mt-3 space-y-2">
-                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
-                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Directeur Commercial</span>
-                            {tenantUsers.filter(u => u.fonction === "Directeur Commercial").map(u => (
-                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
-                            ))}
-                            {tenantUsers.filter(u => u.fonction === "Directeur Commercial").length === 0 && (
-                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* DEPT 4: LOGISTIQUE & ACHATS */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 relative flex flex-col justify-between">
-                      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-0.5 h-3.5 bg-slate-300 hidden md:block" />
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded">Logistique & Supply</span>
-                          <span className="text-[9px] font-mono text-slate-400 font-bold">DÉPARTEMENT SCM</span>
-                        </div>
-                        <h6 className="font-black text-xs text-[#0F172A] mt-2 uppercase tracking-wide">Achats & Approvisionnements</h6>
-                        <p className="text-[10px] text-slate-500 font-medium">Négociations fournisseurs, suivi DPO, flux logistiques d'intrants et de matières premières.</p>
-                        
-                        <div className="mt-3 space-y-2">
-                          <div className="p-2.5 bg-slate-50 rounded-xl space-y-1">
-                            <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 block">Poste: Responsable Logistique & Achats</span>
-                            {tenantUsers.filter(u => u.fonction === "Responsable Logistique & Achats").map(u => (
-                              <div key={u.id} className="text-xs font-bold text-slate-800">{u.name}</div>
-                            ))}
-                            {tenantUsers.filter(u => u.fonction === "Responsable Logistique & Achats").length === 0 && (
-                              <div className="text-[9px] text-slate-400 italic">Non assigné</div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                      );
+                    })}
 
                   </div>
                 </div>
@@ -942,6 +1294,113 @@ export default function AdminPanel({
                   </div>
                 </div>
 
+              </div>
+            )}
+
+            {/* MODE 3: SERVICES CRUD MANAGER */}
+            {adminActiveTab === "services" && (
+              <div className="space-y-6 animate-fadeIn">
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-1">
+                  <h4 className="text-xs font-black uppercase text-[#0F172A]">Gestion des Services de l'Entreprise</h4>
+                  <p className="text-[11px] text-slate-500 leading-normal font-medium">
+                    Créez, renommez ou supprimez les services de {currentTenant.name}. Toute modification du nom du service met à jour automatiquement les fiches des collaborateurs associés.
+                  </p>
+                </div>
+
+                {/* Add Service Form */}
+                <form onSubmit={handleAddService} className="flex gap-2 max-w-lg bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nom du nouveau service (Ex: Service Logistique)"
+                    value={newServiceName}
+                    onChange={(e) => setNewServiceName(e.target.value)}
+                    className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-900 focus:ring-1 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-4 py-2 rounded-lg cursor-pointer"
+                  >
+                    Ajouter le Service
+                  </button>
+                </form>
+
+                {/* Services List Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {services.map((serviceName) => {
+                    const countUsers = tenantUsers.filter(u => u.service === serviceName).length;
+                    const isEditing = editingServiceName === serviceName;
+
+                    return (
+                      <div key={serviceName} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between">
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <label className="block text-[9px] font-black uppercase text-slate-400">Renommer "{serviceName}"</label>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={editServiceNameInput}
+                                onChange={(e) => setEditServiceNameInput(e.target.value)}
+                                className="flex-1 px-2.5 py-1 text-xs border border-slate-200 rounded-lg font-bold bg-white text-slate-900"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRenameService(serviceName)}
+                                className="bg-emerald-600 text-white text-[9px] font-black uppercase px-2.5 py-1.5 rounded"
+                              >
+                                Valider
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingServiceName(null)}
+                                className="bg-slate-200 text-slate-700 text-[9px] font-black uppercase px-2.5 py-1.5 rounded"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <h5 className="font-extrabold text-sm text-[#0F172A]">{serviceName}</h5>
+                              <p className="text-[10px] text-slate-400 font-bold mt-0.5 uppercase tracking-wide">
+                                {countUsers} {countUsers > 1 ? 'collaborateurs affectés' : 'collaborateur affecté'}
+                              </p>
+                            </div>
+                            <span className="text-[8px] font-mono font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded">
+                              ID: {serviceName.substring(0,3).toUpperCase()}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-center space-x-2 border-t border-slate-50 pt-2.5 justify-end">
+                          {!isEditing && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingServiceName(serviceName);
+                                  setEditServiceNameInput(serviceName);
+                                }}
+                                className="text-[9px] font-black uppercase text-indigo-600 hover:text-indigo-500 transition-colors"
+                              >
+                                Renommer
+                              </button>
+                              <span className="text-slate-200 text-xs">|</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteService(serviceName)}
+                                className="text-[9px] font-black uppercase text-rose-600 hover:text-rose-500 transition-colors"
+                              >
+                                Supprimer
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

@@ -712,6 +712,18 @@ export const INITIAL_AUDIT_LOGS: AuditLog[] = [
   }
 ];
 
+// --- INITIAL SERVICES ---
+export const INITIAL_SERVICES: string[] = [
+  "Direction Générale",
+  "Finance",
+  "Commercial",
+  "Production",
+  "RH",
+  "Achats",
+  "DSI",
+  "Marketing"
+];
+
 // --- STORAGE MANAGER HELPER ---
 export const getStoredData = () => {
   if (typeof window === "undefined") return null;
@@ -767,6 +779,7 @@ export const getStoredData = () => {
     saisieRecords: getOrSet("cgsuite_saisie_records", INITIAL_SAISIE_RECORDS) as SaisieNativeRecord[],
     auditLogs: getOrSet("cgsuite_audit_logs", INITIAL_AUDIT_LOGS) as AuditLog[],
     roles: getOrSet("cgsuite_roles", INITIAL_ROLES) as Role[],
+    services: getOrSet("cgsuite_services", INITIAL_SERVICES) as string[],
     currency: getOrSet("cgsuite_currency", "F CFA") as string,
   };
 };

@@ -13,6 +13,11 @@ interface CostAnalyticProps {
   onAddAuditLog: (action: string, target: string) => void;
   currency?: string;
   permissions?: any;
+  services?: string[];
+  selectedYear?: number;
+  onUpdateYear?: (year: number) => void;
+  selectedMonth?: string;
+  onUpdateMonth?: (month: string) => void;
 }
 
 export default function CostAnalytic({
@@ -22,7 +27,8 @@ export default function CostAnalytic({
   onUpdateAllocationKeys,
   onAddAuditLog,
   currency = "F CFA",
-  permissions
+  permissions,
+  services = []
 }: CostAnalyticProps) {
   const activeKeys = allocationKeys.filter(k => k.tenantId === currentTenant.id);
   const activeCenters = costCenters.filter(c => c.tenantId === currentTenant.id);

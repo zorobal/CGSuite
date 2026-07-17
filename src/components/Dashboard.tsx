@@ -20,6 +20,11 @@ interface DashboardProps {
   onNavigateToTab: (tab: string) => void;
   currency?: string;
   permissions?: any;
+  services?: string[];
+  selectedYear?: number;
+  onUpdateYear?: (year: number) => void;
+  selectedMonth?: string;
+  onUpdateMonth?: (month: string) => void;
 }
 
 export default function Dashboard({
@@ -32,7 +37,8 @@ export default function Dashboard({
   onSelectTenant,
   onNavigateToTab,
   currency = "F CFA",
-  permissions
+  permissions,
+  services = []
 }: DashboardProps) {
   const isCabinetUser = currentUser.role === "SUPER_ADMIN";
   const [dashboardView, setDashboardView] = useState<"cabinet" | "tenant">(isCabinetUser ? "cabinet" : "tenant");

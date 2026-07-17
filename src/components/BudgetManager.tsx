@@ -23,6 +23,11 @@ interface BudgetManagerProps {
     validate: boolean;
     export: boolean;
   };
+  services?: string[];
+  selectedYear?: number;
+  onUpdateYear?: (year: number) => void;
+  selectedMonth?: string;
+  onUpdateMonth?: (month: string) => void;
 }
 
 export default function BudgetManager({
@@ -35,7 +40,8 @@ export default function BudgetManager({
   onUpdateEcarts,
   onAddAuditLog,
   currency = "F CFA",
-  permissions = { create: true, read: true, update: true, delete: true, validate: true, export: true }
+  permissions = { create: true, read: true, update: true, delete: true, validate: true, export: true },
+  services = []
 }: BudgetManagerProps) {
   const [activeTab, setActiveTab] = useState<"saisie" | "ecarts">("saisie");
   const [selectedService, setSelectedService] = useState<ServiceType>("Production");
