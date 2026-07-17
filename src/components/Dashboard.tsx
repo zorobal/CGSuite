@@ -38,7 +38,9 @@ export default function Dashboard({
   onNavigateToTab,
   currency = "F CFA",
   permissions,
-  services = []
+  services = [],
+  selectedYear,
+  selectedMonth
 }: DashboardProps) {
   const isCabinetUser = currentUser.role === "SUPER_ADMIN";
   const [dashboardView, setDashboardView] = useState<"cabinet" | "tenant">(isCabinetUser ? "cabinet" : "tenant");
@@ -57,26 +59,41 @@ export default function Dashboard({
   const [diffusionLoading, setDiffusionLoading] = useState(false);
 
   // Calculate Tenant KPIs
-  const tenantBudgets = budgets.filter(b => b.tenantId === currentTenant.id);
+  const activeYear = selectedYear || 2026;
+  const activeMonth = selectedMonth || "Tous";
+
+  const tenantBudgets = budgets.filter(b => b.tenantId === currentTenant.id && b.year === activeYear);
   const initBudget = tenantBudgets.find(b => b.version === "Initial");
   const realBudget = tenantBudgets.find(b => b.version === "Réalisé");
 
   const initLines = initBudget ? budgetLines.filter(l => l.budgetId === initBudget.id) : [];
   const realLines = realBudget ? budgetLines.filter(l => l.budgetId === realBudget.id) : [];
 
-  const totalBudgeted = initLines.reduce((acc, l) => acc + l.amount, 0);
-  const totalRealized = realLines.reduce((acc, l) => acc + l.amount, 0);
+  const monthsArray = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  const monthIndex = monthsArray.indexOf(activeMonth);
+
+  const getLineVal = (l: BudgetLine) => {
+    if (monthIndex !== -1) {
+      return l.monthlyBreakdown && l.monthlyBreakdown[monthIndex] !== undefined
+        ? l.monthlyBreakdown[monthIndex]
+        : (l.amount / 12);
+    }
+    return l.amount;
+  };
+
+  const totalBudgeted = initLines.reduce((acc, l) => acc + getLineVal(l), 0);
+  const totalRealized = realLines.reduce((acc, l) => acc + getLineVal(l), 0);
   const globalVariance = totalBudgeted - totalRealized;
   const globalVariancePct = totalBudgeted ? (Math.abs(globalVariance) / totalBudgeted) * 100 : 0;
 
   // Revenue specific accounts starting with 7
-  const revenueBudgeted = initLines.filter(l => l.accountCode.startsWith("7")).reduce((acc, l) => acc + l.amount, 0);
-  const revenueRealized = realLines.filter(l => l.accountCode.startsWith("7")).reduce((acc, l) => acc + l.amount, 0);
+  const revenueBudgeted = initLines.filter(l => l.accountCode.startsWith("7")).reduce((acc, l) => acc + getLineVal(l), 0);
+  const revenueRealized = realLines.filter(l => l.accountCode.startsWith("7")).reduce((acc, l) => acc + getLineVal(l), 0);
   const revenueVariance = revenueRealized - revenueBudgeted; // Positive is good for revenue
 
   // Expenses accounts starting with 6
-  const expensesBudgeted = initLines.filter(l => l.accountCode.startsWith("6")).reduce((acc, l) => acc + l.amount, 0);
-  const expensesRealized = realLines.filter(l => l.accountCode.startsWith("6")).reduce((acc, l) => acc + l.amount, 0);
+  const expensesBudgeted = initLines.filter(l => l.accountCode.startsWith("6")).reduce((acc, l) => acc + getLineVal(l), 0);
+  const expensesRealized = realLines.filter(l => l.accountCode.startsWith("6")).reduce((acc, l) => acc + getLineVal(l), 0);
   const expensesVariance = expensesBudgeted - expensesRealized; // Positive is under budget (good), negative is over spent
 
   // Current active tenant ecarts
@@ -284,7 +301,7 @@ export default function Dashboard({
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">Chiffre d'Affaires 2026</p>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">Chiffre d'Affaires {activeYear}</p>
                   <p className="text-3xl font-black text-[#0F172A] mt-2">{revenueRealized.toLocaleString("fr-FR")} {currency}</p>
                 </div>
                 <div className={`p-2 rounded ${revenueVariance >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
@@ -302,7 +319,7 @@ export default function Dashboard({
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">Total Charges 2026</p>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">Total Charges {activeYear}</p>
                   <p className="text-3xl font-black text-[#0F172A] mt-2">{expensesRealized.toLocaleString("fr-FR")} {currency}</p>
                 </div>
                 <div className={`p-2 rounded ${expensesVariance >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>

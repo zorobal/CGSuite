@@ -28,15 +28,49 @@ export default function Workflows({
   onUpdateTasks,
   onAddAuditLog,
   permissions,
-  services = []
+  services = [],
+  selectedYear,
+  selectedMonth
 }: WorkflowsProps) {
   const [activeTab, setActiveTab] = useState<"tasks" | "audit">("tasks");
   const [taskCommentText, setTaskCommentText] = useState<{ [key: string]: string }>({});
   const [searchAudit, setSearchAudit] = useState("");
   const [relanceSentText, setRelanceSentText] = useState<{ [key: string]: string }>({});
 
-  const tenantTasks = tasks.filter(t => t.tenantId === currentTenant.id);
-  const tenantLogs = auditLogs.filter(l => !l.tenantId || l.tenantId === currentTenant.id);
+  const activeYear = selectedYear || 2026;
+  const activeMonth = selectedMonth || "Tous";
+
+  const monthMap: { [key: string]: string } = {
+    "Janvier": "01", "Février": "02", "Mars": "03", "Avril": "04",
+    "Mai": "05", "Juin": "06", "Juillet": "07", "Août": "08",
+    "Septembre": "09", "Octobre": "10", "Novembre": "11", "Décembre": "12"
+  };
+
+  const tenantTasks = tasks.filter(t => {
+    if (t.tenantId !== currentTenant.id) return false;
+    if (t.dueDate) {
+      const year = t.dueDate.substring(0, 4);
+      if (year !== String(activeYear)) return false;
+      if (activeMonth !== "Tous") {
+        const monthNum = t.dueDate.substring(5, 7);
+        if (monthNum !== monthMap[activeMonth]) return false;
+      }
+    }
+    return true;
+  });
+
+  const tenantLogs = auditLogs.filter(l => {
+    if (l.tenantId && l.tenantId !== currentTenant.id) return false;
+    if (l.timestamp) {
+      const year = l.timestamp.substring(0, 4);
+      if (year !== String(activeYear)) return false;
+      if (activeMonth !== "Tous") {
+        const monthNum = l.timestamp.substring(5, 7);
+        if (monthNum !== monthMap[activeMonth]) return false;
+      }
+    }
+    return true;
+  });
 
   // Mark task completed
   const handleToggleTask = (task: Task) => {

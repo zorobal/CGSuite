@@ -28,10 +28,15 @@ export default function CostAnalytic({
   onAddAuditLog,
   currency = "F CFA",
   permissions,
-  services = []
+  services = [],
+  selectedYear,
+  selectedMonth
 }: CostAnalyticProps) {
   const activeKeys = allocationKeys.filter(k => k.tenantId === currentTenant.id);
   const activeCenters = costCenters.filter(c => c.tenantId === currentTenant.id);
+
+  const activeYear = selectedYear || 2026;
+  const activeMonth = selectedMonth || "Tous";
 
   // Mode: Production Ledger vs Explanatory Simulation
   const [analyticMode, setAnalyticMode] = useState<"production" | "simulation">("production");
@@ -118,8 +123,12 @@ export default function CostAnalytic({
       {/* Top Description */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-black uppercase tracking-tight text-[#0F172A]">Comptabilité Analytique & Affectation des Coûts</h2>
-          <p className="text-xs text-slate-500 mt-1 font-medium">Paramétrez vos clés de répartition analytique et répartissez l'impact financier inter-services en production.</p>
+          <h2 className="text-lg font-black uppercase tracking-tight text-[#0F172A]">
+            Comptabilité Analytique & Affectation des Coûts ({activeMonth !== "Tous" ? `${activeMonth} ${activeYear}` : activeYear})
+          </h2>
+          <p className="text-xs text-slate-500 mt-1 font-medium">
+            Paramétrez vos clés de répartition analytique et répartissez l'impact financier inter-services en production pour l'exercice {activeYear}.
+          </p>
         </div>
         <div className="text-[10px] font-black uppercase tracking-widest px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded">
           Modèle ABC (Activity Based Costing) supporté

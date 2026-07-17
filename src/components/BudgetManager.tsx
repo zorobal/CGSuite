@@ -41,7 +41,9 @@ export default function BudgetManager({
   onAddAuditLog,
   currency = "F CFA",
   permissions = { create: true, read: true, update: true, delete: true, validate: true, export: true },
-  services = []
+  services = [],
+  selectedYear,
+  selectedMonth
 }: BudgetManagerProps) {
   const [activeTab, setActiveTab] = useState<"saisie" | "ecarts">("saisie");
   const [selectedService, setSelectedService] = useState<ServiceType>("Production");
@@ -56,9 +58,24 @@ export default function BudgetManager({
   const [aiLoadingEcartId, setAiLoadingEcartId] = useState<string | null>(null);
   const [customJustification, setCustomJustification] = useState<{ [key: string]: string }>({});
 
-  const tenantBudgets = budgets.filter(b => b.tenantId === currentTenant.id);
+  const activeYear = selectedYear || 2026;
+  const activeMonth = selectedMonth || "Tous";
+
+  const tenantBudgets = budgets.filter(b => b.tenantId === currentTenant.id && b.year === activeYear);
   const selectedBudget = tenantBudgets.find(b => b.version === selectedBudgetVersion);
   
+  const monthsArray = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  const monthIndex = monthsArray.indexOf(activeMonth);
+
+  const getLineVal = (l: BudgetLine) => {
+    if (monthIndex !== -1) {
+      return l.monthlyBreakdown && l.monthlyBreakdown[monthIndex] !== undefined
+        ? l.monthlyBreakdown[monthIndex]
+        : (l.amount / 12);
+    }
+    return l.amount;
+  };
+
   const currentLines = selectedBudget 
     ? budgetLines.filter(l => l.budgetId === selectedBudget.id && (isCabinetUser() || l.service === selectedService))
     : [];
@@ -229,9 +246,9 @@ export default function BudgetManager({
               </div>
 
               <div className="text-right">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Total pour la sélection</span>
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Total pour la sélection ({activeMonth !== "Tous" ? activeMonth : activeYear})</span>
                 <p className="text-2xl font-black text-[#0F172A] mt-1">
-                  {currentLines.reduce((sum, l) => sum + l.amount, 0).toLocaleString("fr-FR")} {currency}
+                  {currentLines.reduce((sum, l) => sum + getLineVal(l), 0).toLocaleString("fr-FR")} {currency}
                 </p>
               </div>
             </div>
@@ -257,8 +274,12 @@ export default function BudgetManager({
                       <tr>
                         <th className="px-6 py-3.5">Code</th>
                         <th className="px-6 py-3.5">Rubrique</th>
-                        <th className="px-6 py-3.5 text-right">Montant Annuel</th>
-                        <th className="px-6 py-3.5 text-right">Mensuel Moyen</th>
+                        <th className="px-6 py-3.5 text-right">
+                          {activeMonth !== "Tous" ? `Budget ${activeMonth}` : "Montant Annuel"}
+                        </th>
+                        <th className="px-6 py-3.5 text-right">
+                          {activeMonth !== "Tous" ? "Budget Annuel" : "Mensuel Moyen"}
+                        </th>
                         <th className="px-6 py-3.5">Dernière modif.</th>
                       </tr>
                     </thead>
@@ -268,10 +289,13 @@ export default function BudgetManager({
                           <td className="px-6 py-4 font-mono font-black text-indigo-600">{line.accountCode}</td>
                           <td className="px-6 py-4 font-bold text-slate-800">{line.accountLabel}</td>
                           <td className="px-6 py-4 text-right font-black text-[#0F172A]">
-                            {line.amount.toLocaleString("fr-FR")} {currency}
+                            {getLineVal(line).toLocaleString("fr-FR")} {currency}
                           </td>
                           <td className="px-6 py-4 text-right text-slate-500 font-bold">
-                            {(line.amount / 12).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} {currency}/mois
+                            {activeMonth !== "Tous" 
+                              ? `${line.amount.toLocaleString("fr-FR")} ${currency}`
+                              : `${(line.amount / 12).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} ${currency}/mois`
+                            }
                           </td>
                           <td className="px-6 py-4 text-[10px] text-slate-400 font-bold uppercase tracking-tight">
                             {line.updatedBy ? `${line.updatedBy} (${line.updatedAt})` : "Automatique (ERP)"}

@@ -46,8 +46,39 @@ export default function AdminPanel({
   // MFA simulation loader
   const [mfaLoadingUserId, setMfaLoadingUserId] = useState<string | null>(null);
 
-  // Sub tab for Section 1 (Collaborateurs vs Organigramme vs Services)
-  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme" | "services">("collaborateurs");
+  // Sub tab for Section 1 (Collaborateurs vs Organigramme vs Services vs Templates)
+  const [adminActiveTab, setAdminActiveTab] = useState<"collaborateurs" | "organigramme" | "services" | "templates">("collaborateurs");
+
+  const downloadTemplate = (type: "saisie_csv" | "saisie_excel" | "ocr_csv" | "ocr_excel") => {
+    let filename = "";
+    let csvContent = "";
+
+    if (type === "saisie_csv" || type === "saisie_excel") {
+      filename = type === "saisie_csv" ? "gabarit_saisie_native.csv" : "gabarit_saisie_native.xlsx";
+      csvContent = "Code Compte;Libelle Compte;Montant Annuel;Service;Janvier;Fevrier;Mars;Avril;Mai;Juin;Juillet;Aout;Septembre;Octobre;Novembre;Decembre;Commentaire\r\n" +
+        "601100;Achats matieres premieres;12000000;Production;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;Approvisionnement farine bio\r\n" +
+        "701100;Ventes Farine Bio;48000000;Commercial;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;Contrat distributeurs nationaux\r\n" +
+        "627800;Charges de services bancaires;600000;Finance;50000;50000;50000;50000;50000;50000;50000;50000;50000;50000;50000;50000;Frais tenus de comptes\r\n";
+    } else {
+      filename = type === "ocr_csv" ? "gabarit_factures_ocr.csv" : "gabarit_factures_ocr.xlsx";
+      csvContent = "Date Facture;Numero Facture;Fournisseur;Code Compte;Service;Montant HT;TVA;Montant TTC;Statut;Description\r\n" +
+        "2026-06-12;FA-2026-89;FARINE BIO SA;601100;Production;185000;37000;222000;Valide;Achat sac de ble malt\r\n" +
+        "2026-06-14;EDF-9092821;EDF FRANCE;606100;DSI;12000;2400;14400;En attente;Facture electricite serveur\r\n" +
+        "2026-06-15;TEL-O2026;ORANGE PRO;626100;RH;4500;900;5400;Valide;Abonnements mobiles equipe commerciale\r\n";
+    }
+
+    // Trigger download with UTF-8 BOM
+    const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", filename);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    onAddAuditLog("DOWNLOAD_TEMPLATE", `Téléchargement du gabarit : ${filename}`);
+  };
 
   // Departments configuration with codes, descriptions, and custom jobs/postes
   const [departments, setDepartments] = useState<any[]>(() => {
@@ -656,6 +687,17 @@ export default function AdminPanel({
                   }`}
                 >
                   Gestion des Services
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminActiveTab("templates")}
+                  className={`pb-2 text-xs font-black uppercase tracking-[0.15em] border-b-2 transition-all cursor-pointer ${
+                    adminActiveTab === "templates"
+                      ? "border-indigo-600 text-indigo-600"
+                      : "border-transparent text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Gabarits d'Importation
                 </button>
               </div>
 
@@ -1400,6 +1442,97 @@ export default function AdminPanel({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {/* MODE 4: GABARITS / TEMPLATES DOWNLOADS */}
+            {adminActiveTab === "templates" && (
+              <div className="space-y-6 animate-fadeIn">
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-1">
+                  <h4 className="text-xs font-black uppercase text-[#0F172A]">Gabarits officiels de données pour l'importation</h4>
+                  <p className="text-[11px] text-slate-500 leading-normal font-medium">
+                    Téléchargez les modèles de fichiers officiels pour configurer vos données dans GCSuite. Ces structures garantissent l'exactitude de l'analyse et évitent les rejets de traitement lors de la saisie native ou de la numérisation OCR.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Card 1: Saisie Native */}
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-black uppercase text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">Saisie Native</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase font-mono">Format supporté : CSV / XLSX</span>
+                      </div>
+                      <h4 className="font-extrabold text-[#0F172A] text-sm uppercase">Trame Budgétaire & Écritures Directes</h4>
+                      <p className="text-xs text-slate-500 leading-normal font-medium">
+                        Modèle de tableur pour injecter les lignes de prévisions budgétaires par service analytique (RH, Production, Commercial...) avec la ventilation mensuelle détaillée sur 12 mois.
+                      </p>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-3 flex flex-wrap gap-2 items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => downloadTemplate("saisie_csv")}
+                        className="text-[10px] font-black text-indigo-600 hover:text-indigo-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
+                      >
+                        <span>Télécharger CSV (Point-virgule)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadTemplate("saisie_excel")}
+                        className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
+                      >
+                        <span>Gabarit Excel (.xlsx)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Card 2: OCR Factures */}
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-black uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">Numérisation OCR</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase font-mono">Format supporté : CSV / XLSX</span>
+                      </div>
+                      <h4 className="font-extrabold text-[#0F172A] text-sm uppercase">Modèle d'Extraction Journal de Factures</h4>
+                      <p className="text-xs text-slate-500 leading-normal font-medium">
+                        Modèle de gabarit pour importer un listing de factures de charges fournisseurs avec détection automatique des codes de comptes, montants HT/TTC, TVA et statuts de validation.
+                      </p>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-3 flex flex-wrap gap-2 items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => downloadTemplate("ocr_csv")}
+                        className="text-[10px] font-black text-indigo-600 hover:text-indigo-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
+                      >
+                        <span>Télécharger CSV (Point-virgule)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadTemplate("ocr_excel")}
+                        className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
+                      >
+                        <span>Gabarit Excel (.xlsx)</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Previews Table */}
+                <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-200 space-y-3">
+                  <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Aperçu de la structure requise (Colonnes obligatoires)</span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-white p-3 rounded-lg border border-slate-150 text-[10px] font-bold text-slate-600 font-mono overflow-x-auto space-y-1">
+                      <p className="text-indigo-600 uppercase font-black text-[9px] mb-1">En-têtes Saisie Native :</p>
+                      <code>Code Compte | Libellé Compte | Montant Annuel | Service | Janvier | Février... | Commentaire</code>
+                    </div>
+                    <div className="bg-white p-3 rounded-lg border border-slate-150 text-[10px] font-bold text-slate-600 font-mono overflow-x-auto space-y-1">
+                      <p className="text-amber-600 uppercase font-black text-[9px] mb-1">En-têtes Factures OCR :</p>
+                      <code>Date Facture | Numéro Facture | Fournisseur | Code Compte | Service | Montant HT | TVA | Montant TTC | Statut</code>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

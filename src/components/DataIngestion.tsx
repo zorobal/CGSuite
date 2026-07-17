@@ -26,7 +26,9 @@ export default function DataIngestion({
   onAddAuditLog,
   currency = "F CFA",
   permissions,
-  services = []
+  services = [],
+  selectedYear,
+  selectedMonth
 }: DataIngestionProps) {
   const [ingestionMode, setIngestionMode] = useState<"erp" | "saisie">(currentTenant.hasERP ? "erp" : "saisie");
   
@@ -56,7 +58,24 @@ export default function DataIngestion({
   const [testingConnection, setTestingConnection] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
-  const tenantRecords = saisieRecords.filter(r => r.tenantId === currentTenant.id);
+  const monthMap: { [key: string]: string } = {
+    "Janvier": "01", "Février": "02", "Mars": "03", "Avril": "04",
+    "Mai": "05", "Juin": "06", "Juillet": "07", "Août": "08",
+    "Septembre": "09", "Octobre": "10", "Novembre": "11", "Décembre": "12"
+  };
+
+  const tenantRecords = saisieRecords.filter(r => {
+    if (r.tenantId !== currentTenant.id) return false;
+    if (r.date) {
+      const year = r.date.substring(0, 4);
+      if (year !== String(selectedYear)) return false;
+      if (selectedMonth !== "Tous") {
+        const monthNum = r.date.substring(5, 7);
+        if (monthNum !== monthMap[selectedMonth]) return false;
+      }
+    }
+    return true;
+  });
 
   // ERP Sync simulate
   const [syncing, setSyncing] = useState(false);
