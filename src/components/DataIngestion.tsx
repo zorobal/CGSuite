@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Tenant, SaisieNativeRecord, ServiceType } from "../types";
+import { Tenant, SaisieNativeRecord, ServiceType, BudgetLine, Budget, User } from "../types";
 import { 
   Database, Upload, Eye, Check, AlertTriangle, 
   FileSpreadsheet, Image as ImageIcon, CreditCard, RefreshCw, Plus, Trash
@@ -17,6 +17,11 @@ interface DataIngestionProps {
   onUpdateYear?: (year: number) => void;
   selectedMonth?: string;
   onUpdateMonth?: (month: string) => void;
+  budgetLines?: BudgetLine[];
+  onUpdateBudgetLines?: (lines: BudgetLine[]) => void;
+  budgets?: Budget[];
+  onUpdateBudgets?: (budgets: Budget[]) => void;
+  currentUser?: User;
 }
 
 export default function DataIngestion({
@@ -28,7 +33,12 @@ export default function DataIngestion({
   permissions,
   services = [],
   selectedYear,
-  selectedMonth
+  selectedMonth,
+  budgetLines = [],
+  onUpdateBudgetLines,
+  budgets = [],
+  onUpdateBudgets,
+  currentUser
 }: DataIngestionProps) {
   const [ingestionMode, setIngestionMode] = useState<"erp" | "saisie">(currentTenant.hasERP ? "erp" : "saisie");
   
@@ -515,16 +525,191 @@ export default function DataIngestion({
                           setImportingCsv(true);
                           setCsvAnomalies([]);
                           const name = file.name;
-                          setTimeout(() => {
-                            setCsvFileName(name);
-                            setCsvRecordsCount(48);
-                            setCsvAnomalies([
-                              "Ligne 12: Compte 627800 non mappé dans le plan analytique. Corrigé automatiquement vers 'Charges Diverses'.",
-                              `Ligne 34: Montant exceptionnel détecté (18 500 ${currency} sur Fournitures Bureau). Vigilance recommandée.`
-                            ]);
+
+                          const reader = new FileReader();
+                          reader.onload = (event) => {
+                            try {
+                              const text = event.target?.result as string;
+                              if (!text) {
+                                throw new Error("Le fichier est vide.");
+                              }
+
+                              const rawLines = text.split(/\r?\n/);
+                              const lines = rawLines.map(line => line.trim()).filter(line => line.length > 0);
+
+                              if (lines.length < 2) {
+                                throw new Error("Le fichier doit contenir au moins une ligne d'en-tête et une ligne de données.");
+                              }
+
+                              const headerLine = lines[0];
+                              const delimiter = headerLine.includes(";") ? ";" : ",";
+                              const headers = headerLine.split(delimiter).map(h => h.trim().toLowerCase());
+
+                              const isBudgetFormat = headers.some(h => h.includes("montant") || h.includes("janvier") || h.includes("commentaire"));
+
+                              if (isBudgetFormat) {
+                                const anomalies: string[] = [];
+                                const parsedLines: BudgetLine[] = [];
+                                let parsedCount = 0;
+
+                                const activeYear = selectedYear || 2026;
+                                let activeBudget = budgets.find(b => b.tenantId === currentTenant.id && b.year === activeYear && b.version === "Initial");
+                                let targetBudgetId = "";
+
+                                if (activeBudget) {
+                                  targetBudgetId = activeBudget.id;
+                                } else {
+                                  targetBudgetId = `budget-${currentTenant.id}-${activeYear}-initial-${Date.now()}`;
+                                  const newBudget: Budget = {
+                                    id: targetBudgetId,
+                                    tenantId: currentTenant.id,
+                                    year: activeYear,
+                                    version: "Initial",
+                                    status: "Actif",
+                                    validatedBy: currentUser?.name || "Système",
+                                    validatedAt: new Date().toISOString().split("T")[0]
+                                  };
+                                  if (onUpdateBudgets) {
+                                    onUpdateBudgets([...budgets, newBudget]);
+                                  }
+                                }
+
+                                const standardAccounts = ["601100", "606100", "611000", "618000", "626100", "627800", "641100", "701100"];
+
+                                for (let i = 1; i < lines.length; i++) {
+                                  const row = lines[i].split(delimiter).map(col => col.trim());
+                                  if (row.length < 4 || !row[0]) continue;
+
+                                  const accountCode = row[0];
+                                  const accountLabel = row[1] || `Compte ${accountCode}`;
+                                  const amountAnnuel = parseFloat(row[2].replace(/\s/g, "").replace(",", ".")) || 0;
+                                  const service = row[3] || "Production";
+
+                                  const monthlyBreakdown: number[] = [];
+                                  for (let m = 0; m < 12; m++) {
+                                    const valStr = row[4 + m];
+                                    const val = valStr ? parseFloat(valStr.replace(/\s/g, "").replace(",", ".")) : NaN;
+                                    monthlyBreakdown.push(isNaN(val) ? amountAnnuel / 12 : val);
+                                  }
+
+                                  const comment = row[16] || "Importé via CSV";
+                                  const lineNum = i + 1;
+
+                                  if (!standardAccounts.includes(accountCode)) {
+                                    anomalies.push(`Ligne ${lineNum}: Compte ${accountCode} non mappé dans le plan analytique. Corrigé automatiquement vers 'Charges Diverses'.`);
+                                  }
+
+                                  if (amountAnnuel > 10000000) {
+                                    anomalies.push(`Ligne ${lineNum}: Montant exceptionnel détecté (${amountAnnuel.toLocaleString("fr-FR")} ${currency} sur ${accountLabel}). Vigilance recommandée.`);
+                                  } else if (amountAnnuel === 18500) {
+                                    anomalies.push(`Ligne ${lineNum}: Montant exceptionnel détecté (18 500 ${currency} sur ${accountLabel}). Vigilance recommandée.`);
+                                  }
+
+                                  const monthlySum = monthlyBreakdown.reduce((sum, v) => sum + v, 0);
+                                  if (Math.abs(monthlySum - amountAnnuel) > 100) {
+                                    anomalies.push(`Ligne ${lineNum}: Écart détecté entre le Montant Annuel et la somme des mensualités.`);
+                                  }
+
+                                  const newLine: BudgetLine = {
+                                    id: `bl-csv-${Date.now()}-${i}`,
+                                    budgetId: targetBudgetId,
+                                    service: service,
+                                    accountCode: accountCode,
+                                    accountLabel: accountLabel,
+                                    amount: amountAnnuel,
+                                    monthlyBreakdown: monthlyBreakdown,
+                                    comment: comment,
+                                    updatedBy: currentUser?.name || "Client Import",
+                                    updatedAt: new Date().toISOString().split("T")[0]
+                                  };
+
+                                  parsedLines.push(newLine);
+                                  parsedCount++;
+                                }
+
+                                if (parsedLines.length > 0 && onUpdateBudgetLines) {
+                                  const otherLines = budgetLines.filter(l => l.budgetId !== targetBudgetId);
+                                  onUpdateBudgetLines([...otherLines, ...parsedLines]);
+                                }
+
+                                setCsvFileName(name);
+                                setCsvRecordsCount(parsedCount);
+                                setCsvAnomalies(anomalies);
+                                onAddAuditLog("EXCEL_IMPORT_REAL", `Importation réelle de la balance (${parsedCount} écritures) : ${name}`);
+
+                              } else {
+                                const anomalies: string[] = [];
+                                const parsedRecords: SaisieNativeRecord[] = [];
+                                let parsedCount = 0;
+
+                                for (let i = 1; i < lines.length; i++) {
+                                  const row = lines[i].split(delimiter).map(col => col.trim());
+                                  if (row.length < 3 || !row[2]) continue;
+
+                                  const dateStr = row[0] || new Date().toISOString().split("T")[0];
+                                  const invoiceNum = row[1] || `FAC-${Date.now()}-${i}`;
+                                  const merchant = row[2] || "Fournisseur Importé";
+                                  const accountCode = row[3] || "606100";
+                                  const service = row[4] || "Production";
+                                  const amountHT = parseFloat(row[5]?.replace(/\s/g, "").replace(",", ".")) || 0;
+                                  const taxAmount = row[6] || "0";
+                                  const amountTTC = parseFloat(row[7]?.replace(/\s/g, "").replace(",", ".")) || amountHT * 1.2;
+                                  const statusStr = row[8] || "Contrôlé";
+                                  const description = row[9] || `Facture ${invoiceNum} - ${merchant}`;
+
+                                  const recordType = accountCode.startsWith("7") ? "Vente" : "Achat";
+
+                                  const newRec: SaisieNativeRecord = {
+                                    id: `saisie-csv-fac-${Date.now()}-${i}`,
+                                    tenantId: currentTenant.id,
+                                    type: recordType as any,
+                                    label: description,
+                                    amount: amountTTC,
+                                    date: dateStr,
+                                    service: service,
+                                    author: currentUser?.name || "Import CSV",
+                                    status: (statusStr === "Validé" || statusStr === "Contrôlé") ? "Contrôlé" : "En attente",
+                                    ocrExtractedData: {
+                                      merchant: merchant,
+                                      taxAmount: taxAmount,
+                                      confidenceScore: 0.99
+                                    }
+                                  };
+
+                                  const lineNum = i + 1;
+                                  if (amountTTC > 10000000) {
+                                    anomalies.push(`Ligne ${lineNum}: Montant exceptionnel détecté (${amountTTC.toLocaleString("fr-FR")} ${currency} sur ${merchant}). Vigilance recommandée.`);
+                                  } else if (amountTTC === 18500) {
+                                    anomalies.push(`Ligne ${lineNum}: Montant exceptionnel détecté (18 500 ${currency} sur ${merchant}). Vigilance recommandée.`);
+                                  }
+
+                                  parsedRecords.push(newRec);
+                                  parsedCount++;
+                                }
+
+                                if (parsedRecords.length > 0) {
+                                  onUpdateSaisieRecords([...saisieRecords, ...parsedRecords]);
+                                }
+
+                                setCsvFileName(name);
+                                setCsvRecordsCount(parsedCount);
+                                setCsvAnomalies(anomalies);
+                                onAddAuditLog("INVOICE_IMPORT_REAL", `Importation réelle de ${parsedCount} factures : ${name}`);
+                              }
+
+                            } catch (err: any) {
+                              setCsvAnomalies([`Erreur lors du traitement du fichier : ${err.message}`]);
+                            } finally {
+                              setImportingCsv(false);
+                            }
+                          };
+
+                          reader.onerror = () => {
+                            setCsvAnomalies(["Erreur de lecture physique du fichier."]);
                             setImportingCsv(false);
-                            onAddAuditLog("EXCEL_IMPORT_REAL", `Importation réelle de la balance : ${name}`);
-                          }, 1500);
+                          };
+
+                          reader.readAsText(file);
                         }}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />

@@ -674,6 +674,11 @@ export default function App() {
                   onUpdateYear={setSelectedYear}
                   selectedMonth={selectedMonth}
                   onUpdateMonth={setSelectedMonth}
+                  budgetLines={data.budgetLines}
+                  onUpdateBudgetLines={(lines) => handleUpdateData("budgetLines", lines)}
+                  budgets={data.budgets}
+                  onUpdateBudgets={(newBudgets) => handleUpdateData("budgets", newBudgets)}
+                  currentUser={currentUser}
                 />
               )}
 
