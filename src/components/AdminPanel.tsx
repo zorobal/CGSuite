@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Tenant, User, Role, Droit, ServiceType } from "../types";
 import { 
   Shield, Key, Users, Eye, EyeOff, Lock, CheckCircle2, 
@@ -54,13 +54,13 @@ export default function AdminPanel({
     let csvContent = "";
 
     if (type === "saisie_csv" || type === "saisie_excel") {
-      filename = type === "saisie_csv" ? "gabarit_saisie_native.csv" : "gabarit_saisie_native.xlsx";
+      filename = type === "saisie_csv" ? "gabarit_saisie_native.csv" : "gabarit_saisie_native_excel.csv";
       csvContent = "Code Compte;Libelle Compte;Montant Annuel;Service;Janvier;Fevrier;Mars;Avril;Mai;Juin;Juillet;Aout;Septembre;Octobre;Novembre;Decembre;Commentaire\r\n" +
         "601100;Achats matieres premieres;12000000;Production;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;1000000;Approvisionnement farine bio\r\n" +
         "701100;Ventes Farine Bio;48000000;Commercial;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;4000000;Contrat distributeurs nationaux\r\n" +
         "627800;Charges de services bancaires;600000;Finance;50000;50000;50000;50000;50000;50000;50000;50000;50000;50000;50000;50000;Frais tenus de comptes\r\n";
     } else {
-      filename = type === "ocr_csv" ? "gabarit_factures_ocr.csv" : "gabarit_factures_ocr.xlsx";
+      filename = type === "ocr_csv" ? "gabarit_factures_ocr.csv" : "gabarit_factures_ocr_excel.csv";
       csvContent = "Date Facture;Numero Facture;Fournisseur;Code Compte;Service;Montant HT;TVA;Montant TTC;Statut;Description\r\n" +
         "2026-06-12;FA-2026-89;FARINE BIO SA;601100;Production;185000;37000;222000;Valide;Achat sac de ble malt\r\n" +
         "2026-06-14;EDF-9092821;EDF FRANCE;606100;DSI;12000;2400;14400;En attente;Facture electricite serveur\r\n" +
@@ -81,11 +81,16 @@ export default function AdminPanel({
   };
 
   // Departments configuration with codes, descriptions, and custom jobs/postes
-  const [departments, setDepartments] = useState<any[]>(() => {
-    const saved = localStorage.getItem("cgsuite_departments");
+  const [departments, setDepartments] = useState<any[]>([]);
+
+  // Synchronize departments when tenant changes or on mount
+  useEffect(() => {
+    const storageKey = `cgsuite_departments_${currentTenant.id}`;
+    const saved = localStorage.getItem(storageKey);
     if (saved) {
       try {
-        return JSON.parse(saved);
+        setDepartments(JSON.parse(saved));
+        return;
       } catch (e) {
         console.error(e);
       }
@@ -148,13 +153,14 @@ export default function AdminPanel({
         postes: ["Responsable Marketing"]
       }
     ];
-    localStorage.setItem("cgsuite_departments", JSON.stringify(initialDepts));
-    return initialDepts;
-  });
+    localStorage.setItem(storageKey, JSON.stringify(initialDepts));
+    setDepartments(initialDepts);
+  }, [currentTenant.id]);
 
   const saveDepartmentsToLocalStorage = (updatedDepts: any[]) => {
     setDepartments(updatedDepts);
-    localStorage.setItem("cgsuite_departments", JSON.stringify(updatedDepts));
+    const storageKey = `cgsuite_departments_${currentTenant.id}`;
+    localStorage.setItem(storageKey, JSON.stringify(updatedDepts));
   };
 
   // Company general settings
@@ -1476,14 +1482,14 @@ export default function AdminPanel({
                         onClick={() => downloadTemplate("saisie_csv")}
                         className="text-[10px] font-black text-indigo-600 hover:text-indigo-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
                       >
-                        <span>Télécharger CSV (Point-virgule)</span>
+                        <span>Télécharger CSV (Standard)</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => downloadTemplate("saisie_excel")}
                         className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
                       >
-                        <span>Gabarit Excel (.xlsx)</span>
+                        <span>Format Excel (.csv)</span>
                       </button>
                     </div>
                   </div>
@@ -1493,7 +1499,7 @@ export default function AdminPanel({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-[9px] font-black uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">Numérisation OCR</span>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase font-mono">Format supporté : CSV / XLSX</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase font-mono">Format supporté : CSV / Excel</span>
                       </div>
                       <h4 className="font-extrabold text-[#0F172A] text-sm uppercase">Modèle d'Extraction Journal de Factures</h4>
                       <p className="text-xs text-slate-500 leading-normal font-medium">
@@ -1507,14 +1513,14 @@ export default function AdminPanel({
                         onClick={() => downloadTemplate("ocr_csv")}
                         className="text-[10px] font-black text-indigo-600 hover:text-indigo-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
                       >
-                        <span>Télécharger CSV (Point-virgule)</span>
+                        <span>Télécharger CSV (Standard)</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => downloadTemplate("ocr_excel")}
                         className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-wider flex items-center space-x-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-150 transition-all"
                       >
-                        <span>Gabarit Excel (.xlsx)</span>
+                        <span>Format Excel (.csv)</span>
                       </button>
                     </div>
                   </div>

@@ -534,6 +534,7 @@ export default function App() {
                   onUpdateBudgetLines={(lines) => handleUpdateData("budgetLines", lines)}
                   onUpdateEcarts={(ecartsList) => handleUpdateData("ecarts", ecartsList)}
                   onAddAuditLog={handleAddAuditLog}
+                  onUpdateBudgets={(newBudgets) => handleUpdateData("budgets", newBudgets)}
                   currency={data.currency}
                   permissions={getPermissionsForTab("budget")}
                   services={data.services}

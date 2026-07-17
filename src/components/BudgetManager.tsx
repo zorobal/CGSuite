@@ -14,6 +14,7 @@ interface BudgetManagerProps {
   onUpdateBudgetLines: (newLines: BudgetLine[]) => void;
   onUpdateEcarts: (newEcarts: Ecart[]) => void;
   onAddAuditLog: (action: string, target: string) => void;
+  onUpdateBudgets?: (newBudgets: Budget[]) => void;
   currency?: string;
   permissions?: {
     create: boolean;
@@ -39,6 +40,7 @@ export default function BudgetManager({
   onUpdateBudgetLines,
   onUpdateEcarts,
   onAddAuditLog,
+  onUpdateBudgets,
   currency = "F CFA",
   permissions = { create: true, read: true, update: true, delete: true, validate: true, export: true },
   services = [],
@@ -46,13 +48,14 @@ export default function BudgetManager({
   selectedMonth
 }: BudgetManagerProps) {
   const [activeTab, setActiveTab] = useState<"saisie" | "ecarts">("saisie");
-  const [selectedService, setSelectedService] = useState<ServiceType>("Production");
+  const [selectedService, setSelectedService] = useState<ServiceType>(services[0] || "Production");
   const [selectedBudgetVersion, setSelectedBudgetVersion] = useState<"Initial" | "Réalisé">("Initial");
 
   // State for adding a budget line
   const [newCode, setNewCode] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [newAmount, setNewAmount] = useState("");
+  const [saisieFeedback, setSaisieFeedback] = useState<string | null>(null);
   
   // State for AI generation loaders
   const [aiLoadingEcartId, setAiLoadingEcartId] = useState<string | null>(null);
@@ -89,14 +92,39 @@ export default function BudgetManager({
   // Add budget line
   const handleAddBudgetLine = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBudget || !newCode || !newLabel || !newAmount) return;
+    if (!newCode || !newLabel || !newAmount) return;
 
     const amt = parseFloat(newAmount);
     if (isNaN(amt)) return;
 
+    let targetBudgetId = "";
+    let updatedBudgets = [...budgets];
+
+    // If selectedBudget does not exist, let's create it on the fly!
+    let budget = selectedBudget;
+    if (!budget) {
+      const newBudgetId = `budget-${currentTenant.id}-${activeYear}-${selectedBudgetVersion.toLowerCase()}-${Date.now()}`;
+      budget = {
+        id: newBudgetId,
+        tenantId: currentTenant.id,
+        year: activeYear,
+        version: selectedBudgetVersion,
+        status: "Actif",
+        validatedBy: currentUser.name,
+        validatedAt: new Date().toISOString().split("T")[0]
+      };
+      updatedBudgets.push(budget);
+      if (onUpdateBudgets) {
+        onUpdateBudgets(updatedBudgets);
+      }
+      targetBudgetId = newBudgetId;
+    } else {
+      targetBudgetId = budget.id;
+    }
+
     const newLine: BudgetLine = {
       id: `bl-custom-${Date.now()}`,
-      budgetId: selectedBudget.id,
+      budgetId: targetBudgetId,
       service: selectedService,
       accountCode: newCode,
       accountLabel: newLabel,
@@ -112,6 +140,8 @@ export default function BudgetManager({
     setNewCode("");
     setNewLabel("");
     setNewAmount("");
+    setSaisieFeedback("Ligne budgétaire enregistrée avec succès !");
+    setTimeout(() => setSaisieFeedback(null), 3000);
   };
 
   // Generate AI comment
@@ -234,12 +264,9 @@ export default function BudgetManager({
                       onChange={(e) => setSelectedService(e.target.value as ServiceType)}
                       className="mt-1.5 block w-48 pl-3 pr-10 py-2 text-xs border border-slate-200 rounded font-bold text-[#0F172A] focus:outline-hidden focus:ring-1 focus:ring-indigo-500 bg-white"
                     >
-                      <option value="RH">RH (Masse Salariale)</option>
-                      <option value="Production">Production (Matières, charges)</option>
-                      <option value="Commercial">Commercial (Ventes, marges)</option>
-                      <option value="DSI">DSI (Infrastructures)</option>
-                      <option value="Marketing">Marketing</option>
-                      <option value="Achats">Achats</option>
+                      {(services && services.length > 0 ? services : ["RH", "Production", "Commercial", "DSI", "Marketing", "Achats"]).map((svc) => (
+                        <option key={svc} value={svc}>{svc}</option>
+                      ))}
                     </select>
                   </div>
                 )}
@@ -377,6 +404,12 @@ export default function BudgetManager({
                   </>
                 )}
               </button>
+
+              {saisieFeedback && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-black uppercase tracking-wider p-2.5 rounded-lg text-center animate-fadeIn">
+                  {saisieFeedback}
+                </div>
+              )}
             </form>
 
             <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 text-[11px] text-indigo-900 space-y-1.5 leading-relaxed font-medium">

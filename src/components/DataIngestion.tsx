@@ -36,7 +36,7 @@ export default function DataIngestion({
   const [recordType, setRecordType] = useState<"Vente" | "Achat" | "Charge" | "Paie" | "Trésorerie">("Achat");
   const [recordLabel, setRecordLabel] = useState("");
   const [recordAmount, setRecordAmount] = useState("");
-  const [recordService, setRecordService] = useState<ServiceType>("Production");
+  const [recordService, setRecordService] = useState<ServiceType>(services[0] || "Production");
 
   // Excel CSV Sim State
   const [csvFileName, setCsvFileName] = useState("");
@@ -698,10 +698,9 @@ export default function DataIngestion({
                   onChange={(e) => setRecordService(e.target.value as ServiceType)}
                   className="mt-1.5 block w-full pl-3 pr-10 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-indigo-500 bg-white font-bold"
                 >
-                  <option value="RH">RH</option>
-                  <option value="Production">Production</option>
-                  <option value="Commercial">Commercial</option>
-                  <option value="Finance">Finance</option>
+                  {(services && services.length > 0 ? services : ["RH", "Production", "Commercial", "Finance"]).map((svc) => (
+                    <option key={svc} value={svc}>{svc}</option>
+                  ))}
                 </select>
               </div>
 
