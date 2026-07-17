@@ -563,6 +563,76 @@ export default function App() {
           </div>
         )}
 
+        {/* Workspace Period Filter Bar (Docked / Sticky at the Top for Tenant Views) */}
+        {currentTenant && (
+          <div className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0 z-10 shadow-xs">
+            <div className="flex items-center space-x-3.5 w-full sm:w-auto">
+              <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
+                <Calendar size={18} />
+              </div>
+              <div>
+                <h2 className="text-xs font-black uppercase tracking-wider text-slate-800 leading-none flex items-center gap-1.5">
+                  Période d'Exercice & Filtres
+                  <span className="inline-flex items-center rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-mono font-bold text-indigo-700 uppercase">
+                    Actif
+                  </span>
+                </h2>
+                <p className="text-[10px] text-slate-500 font-bold uppercase mt-1">
+                  Module : <span className="text-indigo-600 font-extrabold">{navItems.find(item => item.id === activeTab)?.label || activeTab}</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 w-full sm:w-auto justify-start sm:justify-end">
+              {/* Year select dropdown */}
+              <div className="flex items-center space-x-2">
+                <label className="text-[10px] font-black uppercase text-slate-400 font-mono">Année :</label>
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 cursor-pointer shadow-2xs hover:bg-slate-100 transition-colors"
+                >
+                  <option value={2025}>2025</option>
+                  <option value={2026}>2026</option>
+                  <option value={2027}>2027</option>
+                </select>
+              </div>
+
+              {/* Month select dropdown */}
+              <div className="flex items-center space-x-2">
+                <label className="text-[10px] font-black uppercase text-slate-400 font-mono">Mois :</label>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 cursor-pointer shadow-2xs hover:bg-slate-100 transition-colors"
+                >
+                  <option value="Tous">Tous les mois (Annuel)</option>
+                  <option value="Janvier">Janvier</option>
+                  <option value="Février">Février</option>
+                  <option value="Mars">Mars</option>
+                  <option value="Avril">Avril</option>
+                  <option value="Mai">Mai</option>
+                  <option value="Juin">Juin</option>
+                  <option value="Juillet">Juillet</option>
+                  <option value="Août">Août</option>
+                  <option value="Septembre">Septembre</option>
+                  <option value="Octobre">Octobre</option>
+                  <option value="Novembre">Novembre</option>
+                  <option value="Décembre">Décembre</option>
+                </select>
+              </div>
+
+              {/* Filter Display Pill */}
+              <div className="bg-slate-50 border border-slate-150 rounded-xl px-3 py-1.5 flex items-center space-x-2 shrink-0">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-[10px] font-mono font-black text-slate-600 uppercase">
+                  {selectedMonth === "Tous" ? `Exercice ${selectedYear}` : `${selectedMonth} ${selectedYear}`}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Workspace Scroll Area */}
         <div className="flex-1 overflow-y-auto">
           
@@ -691,6 +761,8 @@ export default function App() {
                   onAddAuditLog={handleAddAuditLog}
                   currency={data.currency}
                   permissions={getPermissionsForTab("ai")}
+                  selectedYear={selectedYear}
+                  selectedMonth={selectedMonth}
                 />
               )}
 

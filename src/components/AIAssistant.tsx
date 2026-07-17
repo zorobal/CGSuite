@@ -13,6 +13,8 @@ interface AIAssistantProps {
   onAddAuditLog: (action: string, target: string) => void;
   currency?: string;
   permissions?: any;
+  selectedYear?: number;
+  selectedMonth?: string;
 }
 
 export default function AIAssistant({
@@ -22,16 +24,22 @@ export default function AIAssistant({
   ecarts,
   onAddAuditLog,
   currency = "F CFA",
-  permissions
+  permissions,
+  selectedYear,
+  selectedMonth
 }: AIAssistantProps) {
   const [activeSubTab, setActiveSubTab] = useState<"chat" | "forecast" | "whatif">("chat");
+
+  const activePeriodStr = selectedMonth === "Tous" 
+    ? `l'Exercice ${selectedYear || 2026}` 
+    : `${selectedMonth || "Tous"} ${selectedYear || 2026}`;
 
   // Chat States
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ sender: "user" | "ai"; text: string }[]>([
     {
       sender: "ai",
-      text: `Bonjour ! Je suis l'expert de gestion IA de CGSuite. J'ai chargé les schémas analytiques de ${currentTenant.name}. Posez-moi vos questions budgétaires ou demandez une analyse d'écart.`
+      text: `Bonjour ! Je suis l'expert de gestion IA de CGSuite. J'ai chargé les données analytiques de ${currentTenant.name} pour la période cible : ${activePeriodStr}. Posez-moi vos questions budgétaires ou demandez une analyse d'écart.`
     }
   ]);
   const [chatLoading, setChatLoading] = useState(false);
