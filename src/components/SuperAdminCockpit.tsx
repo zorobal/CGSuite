@@ -25,6 +25,7 @@ interface SuperAdminCockpitProps {
   onEnterTransverse: (tenant: Tenant) => void;
   activeAdminTab: "dashboard" | "clients" | "contracts" | "admins" | "backup" | "supervision" | "support" | "settings" | "supabase";
   setActiveAdminTab: (tab: any) => void;
+  globalData?: any;
 }
 
 export default function SuperAdminCockpit({
@@ -37,7 +38,8 @@ export default function SuperAdminCockpit({
   onAddAuditLog,
   onEnterTransverse,
   activeAdminTab,
-  setActiveAdminTab
+  setActiveAdminTab,
+  globalData
 }: SuperAdminCockpitProps) {
   // Navigation & General UI states
   const [showAddForm, setShowAddForm] = useState(false);
@@ -943,7 +945,7 @@ export default function SuperAdminCockpit({
           {/* TAB 8: INTEGRATION SUPABASE */}
           {activeAdminTab === "supabase" && (
             <div className="animate-fadeIn">
-              <SuperAdminSupabase onAddAuditLog={onAddAuditLog} />
+              <SuperAdminSupabase onAddAuditLog={onAddAuditLog} data={globalData} />
             </div>
           )}
 

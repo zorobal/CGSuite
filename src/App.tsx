@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { getStoredData, saveStoredData } from "./mockData";
+import { isSupabaseConfigured, loadAllFromSupabase, syncAllToSupabase } from "./lib/supabaseSync";
 import { 
   Tenant, User, Budget, BudgetLine, Ecart, 
   CostCenter, AllocationKey, Task, SaisieNativeRecord, AuditLog, Role, Droit 
@@ -40,13 +41,85 @@ export default function App() {
   const [lockPasswordInput, setLockPasswordInput] = useState<string>("");
   const [lockError, setLockError] = useState<string>("");
 
-  // Load state on mount
+  const [isCloudConfigured, setIsCloudConfigured] = useState(false);
+
+  // Load state on mount (with automatic zero-intervention restore from Supabase if configured & online)
   useEffect(() => {
+    // 1. Fast offline restore from localStorage
     const stored = getStoredData();
     if (stored) {
       setData(stored);
     }
+
+    // 2. Refresh / restore from Supabase Cloud
+    const autoRestoreFromCloud = async () => {
+      try {
+        const configured = isSupabaseConfigured();
+        setIsCloudConfigured(configured);
+        if (configured && navigator.onLine) {
+          console.log("Supabase config detected on startup. Performing automatic zero-intervention database restore...");
+          const cloudData = await loadAllFromSupabase();
+          if (cloudData) {
+            setData(cloudData);
+            saveStoredData(cloudData);
+            console.log("🎉 Successfully restored live database from Supabase Cloud!");
+          }
+        }
+      } catch (err) {
+        console.warn("Background auto-restore bypassed:", err);
+      }
+    };
+    autoRestoreFromCloud();
   }, []);
+
+  // Automatic real-time background synchronization to Supabase whenever local data changes
+  useEffect(() => {
+    if (!data || isDemoMode) return;
+
+    const performBackgroundSync = async () => {
+      try {
+        if (isSupabaseConfigured() && navigator.onLine) {
+          await syncAllToSupabase(data);
+        }
+      } catch (err) {
+        console.warn("Background realtime sync failed:", err);
+      }
+    };
+
+    // Debounced by 2 seconds to optimize performance and prevent network spam during consecutive actions
+    const timer = setTimeout(() => {
+      performBackgroundSync();
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [data, isDemoMode]);
+
+  // Network connection listener to auto-sync offline changes immediately upon detecting internet connection
+  useEffect(() => {
+    const handleOnlineStatus = async () => {
+      if (!data || isDemoMode) return;
+      console.log("🟢 Connection detected! Triggering automatic background synchronization with Supabase...");
+      try {
+        if (isSupabaseConfigured()) {
+          // Check if cloud has more fresh/initial state, else push local edits
+          const cloudData = await loadAllFromSupabase();
+          if (cloudData) {
+            setData(cloudData);
+            saveStoredData(cloudData);
+          } else {
+            await syncAllToSupabase(data);
+          }
+        }
+      } catch (err) {
+        console.warn("Online reconnect sync failed:", err);
+      }
+    };
+
+    window.addEventListener("online", handleOnlineStatus);
+    return () => {
+      window.removeEventListener("online", handleOnlineStatus);
+    };
+  }, [data, isDemoMode]);
 
   // Sync state back to localStorage when data changes
   const handleUpdateData = (key: string, value: any) => {
@@ -313,9 +386,17 @@ export default function App() {
               </span>
             </div>
           </div>
-          <span className="text-[9px] bg-indigo-950 text-indigo-300 font-black px-2 py-1 rounded border border-indigo-800/80 uppercase tracking-widest shrink-0">
-            v2.0
-          </span>
+          <div className="flex flex-col items-end space-y-1.5">
+            <span className="text-[8px] bg-indigo-950 text-indigo-300 font-black px-1.5 py-0.5 rounded border border-indigo-800/80 uppercase tracking-widest shrink-0">
+              v2.0
+            </span>
+            {isCloudConfigured && (
+              <span className={`text-[7px] font-black uppercase tracking-wider flex items-center gap-1 ${navigator.onLine ? "text-emerald-400" : "text-amber-400"}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${navigator.onLine ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
+                {navigator.onLine ? "Cloud" : "Hors-ligne"}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Current Working Tenant Context (Section 6.2) */}
@@ -498,6 +579,7 @@ export default function App() {
               onEnterTransverse={handleEnterTransverse}
               activeAdminTab={activeAdminTab}
               setActiveAdminTab={setActiveAdminTab}
+              globalData={data}
             />
           )}
 

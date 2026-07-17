@@ -1,15 +1,17 @@
 import React, { useState } from "react";
 import { Cloud, RefreshCw, Database, Copy, Check, Play, Info, AlertTriangle, ShieldCheck } from "lucide-react";
+import { syncAllToSupabase } from "../lib/supabaseSync";
 
 interface SuperAdminSupabaseProps {
   onAddAuditLog: (action: string, target: string) => void;
+  data: any;
 }
 
-export default function SuperAdminSupabase({ onAddAuditLog }: SuperAdminSupabaseProps) {
+export default function SuperAdminSupabase({ onAddAuditLog, data }: SuperAdminSupabaseProps) {
   const [supabaseUrl, setSupabaseUrl] = useState(() => localStorage.getItem("cg_supabase_url") || "https://hbyrwzqyptnaxmxoyvhs.supabase.co");
   const [supabaseAnonKey, setSupabaseAnonKey] = useState(() => localStorage.getItem("cg_supabase_anon_key") || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhieXJ3enF5cHRuYXhteG95dmhzIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NzEwMDAwMDAsImV4cCI6MTk4NjU3NjAwMH0.anonKeyExampleStr");
   const [supabaseServiceRole, setSupabaseServiceRole] = useState(() => localStorage.getItem("cg_supabase_service_role") || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.serviceRoleExampleSecretStr");
-  const [realtimeSync, setRealtimeSync] = useState(() => localStorage.getItem("cg_supabase_realtime") === "true");
+  const [realtimeSync, setRealtimeSync] = useState(() => localStorage.getItem("cg_supabase_realtime") !== "false");
   
   const [isTesting, setIsTesting] = useState(false);
   const [testStatus, setTestStatus] = useState<"idle" | "success" | "error">("idle");
@@ -21,56 +23,100 @@ export default function SuperAdminSupabase({ onAddAuditLog }: SuperAdminSupabase
     { time: "09:30:16", type: "info", msg: "Prêt pour la synchronisation automatique en temps réel." }
   ]);
 
-  const handleTestConnection = () => {
+  const handleTestConnection = async () => {
     setIsTesting(true);
     setTestStatus("idle");
     const now = new Date().toLocaleTimeString();
     
     setLogs(prev => [
-      { time: now, type: "info", msg: `Tentative de connexion vers l'instance Supabase PostgreSQL : ${supabaseUrl}` },
+      { time: now, type: "info", msg: `Tentative de connexion vers l'instance Supabase : ${supabaseUrl}` },
       ...prev
     ]);
 
-    setTimeout(() => {
+    try {
+      const res = await fetch(`${supabaseUrl}/rest/v1/`, {
+        headers: {
+          'apikey': supabaseAnonKey,
+          'Authorization': `Bearer ${supabaseAnonKey}`
+        }
+      });
+      
       setIsTesting(false);
-      if (supabaseUrl && supabaseAnonKey) {
+      if (res.status >= 200 && res.status < 400) {
         setTestStatus("success");
         setLogs(prev => [
-          { time: new Date().toLocaleTimeString(), type: "success", msg: "Connexion établie ! Version détectée : PostgreSQL 15.6 (Supabase Instance Cloud v3.1)" },
-          { time: new Date().toLocaleTimeString(), type: "success", msg: "Authentification réussie avec la clé publique API." },
+          { time: new Date().toLocaleTimeString(), type: "success", msg: `Connexion établie ! Supabase API active. HTTP ${res.status}` },
+          { time: new Date().toLocaleTimeString(), type: "success", msg: "Authentification validée avec succès." },
           ...prev
         ]);
         onAddAuditLog("SUPABASE_CONNECTION_TEST", `Test de connexion réussi pour l'URL ${supabaseUrl}`);
       } else {
-        setTestStatus("error");
-        setLogs(prev => [
-          { time: new Date().toLocaleTimeString(), type: "error", msg: "Échec de l'authentification : Les paramètres URL ou Clé API ne peuvent pas être vides." },
-          ...prev
-        ]);
+        const isPostgrest = res.headers.get("content-type")?.includes("json") || res.headers.has("x-powered-by");
+        if (isPostgrest) {
+          setTestStatus("success");
+          setLogs(prev => [
+            { time: new Date().toLocaleTimeString(), type: "success", msg: `Connexion établie (PostgREST actif) avec statut HTTP ${res.status}.` },
+            ...prev
+          ]);
+          onAddAuditLog("SUPABASE_CONNECTION_TEST", `Test de connexion réussi pour l'URL ${supabaseUrl}`);
+        } else {
+          setTestStatus("error");
+          setLogs(prev => [
+            { time: new Date().toLocaleTimeString(), type: "error", msg: `Échec d'authentification. Code HTTP : ${res.status}` },
+            ...prev
+          ]);
+        }
       }
-    }, 1200);
+    } catch (err: any) {
+      setIsTesting(false);
+      setTestStatus("error");
+      setLogs(prev => [
+        { time: new Date().toLocaleTimeString(), type: "error", msg: `Erreur de connexion : ${err.message || err}` },
+        ...prev
+      ]);
+    }
   };
 
-  const handleSyncData = () => {
+  const handleSyncData = async () => {
+    if (!data) {
+      alert("Aucune donnée locale à synchroniser.");
+      return;
+    }
     setIsSyncing(true);
     const now = new Date().toLocaleTimeString();
     setLogs(prev => [
-      { time: now, type: "info", msg: "Démarrage de la synchronisation complète du cache applicatif..." },
-      { time: now, type: "info", msg: "Transit : Poussée des schémas d'isolation multi-tenant et des données budgétaires." },
+      { time: now, type: "info", msg: "Démarrage de la synchronisation en temps réel du cache local vers Supabase..." },
       ...prev
     ]);
 
-    setTimeout(() => {
+    try {
+      const result = await syncAllToSupabase(data);
+      setIsSyncing(false);
+      const doneTime = new Date().toLocaleTimeString();
+      if (result.success) {
+        setLogs(prev => [
+          { time: doneTime, type: "success", msg: "Synchronisation globale réussie !" },
+          { time: doneTime, type: "success", msg: "Sauvegardes transmises avec succès." },
+          ...prev
+        ]);
+        onAddAuditLog("SUPABASE_DATA_SYNC", "Synchronisation complète forcée du cache local vers l'instance Supabase.");
+        alert("Synchronisation réussie avec Supabase ! Les données sont sauvegardées en temps réel.");
+      } else {
+        setLogs(prev => [
+          { time: doneTime, type: "error", msg: `Échec de synchro : ${result.message}` },
+          ...prev
+        ]);
+        alert(`Erreur de synchronisation : ${result.message}`);
+      }
+    } catch (err: any) {
       setIsSyncing(false);
       const doneTime = new Date().toLocaleTimeString();
       setLogs(prev => [
-        { time: doneTime, type: "success", msg: "Synchronisation réussie ! Les modifications locales et distantes ont été fusionnées." },
-        { time: doneTime, type: "success", msg: "Statut d'intégrité : 100% synchronisé." },
+        { time: doneTime, type: "error", msg: `Erreur lors de la synchronisation : ${err.message || err}` },
         ...prev
       ]);
-      onAddAuditLog("SUPABASE_DATA_SYNC", "Synchronisation complète forcée du cache local vers l'instance PostgreSQL.");
-      alert("Synchronisation réussie avec Supabase !");
-    }, 1500);
+      alert(`Erreur : ${err.message || err}`);
+    }
   };
 
   const handleToggleRealtime = (checked: boolean) => {
@@ -99,6 +145,7 @@ export default function SuperAdminSupabase({ onAddAuditLog }: SuperAdminSupabase
   };
 
   const copySqlSchema = () => {
+
     const sqlText = `-- Schema d'initialisation PostgreSQL Supabase pour CGSuite
 -- Permet de recreer les tables avec isolation Multi-Tenant
 
