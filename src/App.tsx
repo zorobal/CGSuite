@@ -14,6 +14,7 @@ import AIAssistant from "./components/AIAssistant";
 import AdminPanel from "./components/AdminPanel";
 import LoginScreen from "./components/LoginScreen";
 import SuperAdminCockpit from "./components/SuperAdminCockpit";
+import RisksFlowIntegration from "./components/RisksFlowIntegration";
 import { 
   Layers, Users, TrendingUp, Cpu, Calendar, Database, 
   ShieldCheck, HelpCircle, LogOut, ChevronDown, Activity, RefreshCw,
@@ -356,6 +357,7 @@ export default function App() {
     { id: "analytic", label: "Comptabilité Analytique", icon: Layers },
     { id: "workflows", label: "Suivi de Clôture", icon: Calendar },
     { id: "ingestion", label: "Collecte & Saisie", icon: Database },
+    ...(currentTenant?.integration_active ? [{ id: "risksflow", label: "Contrôle & Risques", icon: ShieldAlert }] : []),
     { id: "ai", label: "Copilote IA & Projections", icon: Cpu },
     { id: "admin", label: "Habilitations & SecOps", icon: ShieldCheck }
   ].filter(item => isTabVisible(item.id));
@@ -694,6 +696,8 @@ export default function App() {
                   onUpdateYear={setSelectedYear}
                   selectedMonth={selectedMonth}
                   onUpdateMonth={setSelectedMonth}
+                  lignesPersonnel={data.lignesPersonnel || []}
+                  onUpdateLignesPersonnel={(list) => handleUpdateData("lignesPersonnel", list)}
                 />
               )}
 
@@ -711,6 +715,10 @@ export default function App() {
                   onUpdateYear={setSelectedYear}
                   selectedMonth={selectedMonth}
                   onUpdateMonth={setSelectedMonth}
+                  entites={data.entites || []}
+                  transactionsInterEntites={data.transactionsInterEntites || []}
+                  onUpdateEntites={(list) => handleUpdateData("entites", list)}
+                  onUpdateTransactions={(list) => handleUpdateData("transactionsInterEntites", list)}
                 />
               )}
 
@@ -763,6 +771,14 @@ export default function App() {
                   permissions={getPermissionsForTab("ai")}
                   selectedYear={selectedYear}
                   selectedMonth={selectedMonth}
+                />
+              )}
+
+              {activeTab === "risksflow" && (
+                <RisksFlowIntegration
+                  currentTenant={currentTenant}
+                  currentUser={currentUser}
+                  onAddAuditLog={handleAddAuditLog}
                 />
               )}
 

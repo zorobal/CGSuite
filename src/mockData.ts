@@ -1,6 +1,7 @@
 import { 
   Tenant, User, Budget, BudgetLine, Ecart, 
-  CostCenter, AllocationKey, Task, SaisieNativeRecord, AuditLog, ConnectionStatus, Role, Droit 
+  CostCenter, AllocationKey, Task, SaisieNativeRecord, AuditLog, ConnectionStatus, Role, Droit,
+  Entite, TransactionInterEntites, LignePersonnel
 } from "./types";
 
 // --- INITIAL TENANTS (Entreprises Clientes) ---
@@ -15,7 +16,10 @@ export const INITIAL_TENANTS: Tenant[] = [
     primaryColor: "#0f766e", // teal-700
     hasERP: true,
     erpType: "SAP S/4HANA",
-    diagnosticMaturity: "Élevé"
+    diagnosticMaturity: "Élevé",
+    risksflwo_tenant_id: "rf-tenant-acme",
+    integration_active: true,
+    structure_multi_entites: true
   },
   {
     id: "tenant-louise",
@@ -724,6 +728,96 @@ export const INITIAL_SERVICES: string[] = [
   "Marketing"
 ];
 
+// --- INITIAL ENTITES (Multi-entités) ---
+export const INITIAL_ENTITES: Entite[] = [
+  { id: "ent-acme-1", EntrepriseCliente_id: "tenant-acme", nom: "Acme Siège Paris", type: "Siège" },
+  { id: "ent-acme-2", EntrepriseCliente_id: "tenant-acme", nom: "Acme Usine Lyon", type: "Filiale" },
+  { id: "ent-acme-3", EntrepriseCliente_id: "tenant-acme", nom: "Acme Site Distribution Bordeaux", type: "Site" }
+];
+
+// --- INITIAL TRANSACTIONS INTER-ENTITES ---
+export const INITIAL_TRANSACTIONS_INTER_ENTITES: TransactionInterEntites[] = [
+  {
+    id: "tr-inter-1",
+    entite_emettrice_id: "ent-acme-2",
+    entite_receveuse_id: "ent-acme-3",
+    produit_service: "Cession Bobines Métal",
+    quantite: 50,
+    periode: "Juin",
+    methode_valorisation: "cout_plus_marge",
+    taux_marge: 15,
+    prix_unitaire_cession: 230,
+    montant_total: 11500
+  },
+  {
+    id: "tr-inter-2",
+    entite_emettrice_id: "ent-acme-1",
+    entite_receveuse_id: "ent-acme-2",
+    produit_service: "Prestation Support DSI",
+    quantite: 1,
+    periode: "Juin",
+    methode_valorisation: "prix_marche_negocie",
+    prix_unitaire_cession: 7000,
+    montant_total: 7000,
+    justification_prix_negocie: "Tarif négocié basé sur les prix du marché local pour prestations d'ingénierie réseaux."
+  }
+];
+
+// --- INITIAL LIGNES PERSONNEL (Simulation Masse Salariale) ---
+export const INITIAL_LIGNES_PERSONNEL: LignePersonnel[] = [
+  {
+    id: "pers-1",
+    EntrepriseCliente_id: "tenant-acme",
+    matricule: "ACME-2024-001",
+    categorie: "Cadre",
+    salaire_mensuel_brut: 4500,
+    date_entree: "2024-01-15",
+    historique_augmentations: [
+      { date_effet: "2025-07-01", taux: 4.0, type: "individuelle" }
+    ]
+  },
+  {
+    id: "pers-2",
+    EntrepriseCliente_id: "tenant-acme",
+    matricule: "ACME-2024-002",
+    categorie: "Technicien",
+    salaire_mensuel_brut: 2800,
+    date_entree: "2024-03-01",
+    historique_augmentations: [
+      { date_effet: "2025-01-01", taux: 2.5, type: "collective" }
+    ]
+  },
+  {
+    id: "pers-3",
+    EntrepriseCliente_id: "tenant-acme",
+    matricule: "ACME-2024-003",
+    categorie: "Employé",
+    salaire_mensuel_brut: 2100,
+    date_entree: "2024-05-10",
+    historique_augmentations: [
+      { date_effet: "2025-01-01", taux: 2.5, type: "collective" }
+    ]
+  },
+  {
+    id: "pers-4",
+    EntrepriseCliente_id: "tenant-acme",
+    matricule: "ACME-2025-001",
+    categorie: "Cadre",
+    salaire_mensuel_brut: 4000,
+    date_entree: "2025-02-01",
+    historique_augmentations: []
+  },
+  {
+    id: "pers-5",
+    EntrepriseCliente_id: "tenant-acme",
+    matricule: "ACME-2025-002",
+    categorie: "Employé",
+    salaire_mensuel_brut: 2050,
+    date_entree: "2025-06-15",
+    historique_augmentations: []
+  }
+];
+
 // --- STORAGE MANAGER HELPER ---
 export const getStoredData = () => {
   if (typeof window === "undefined") return null;
@@ -781,6 +875,9 @@ export const getStoredData = () => {
     roles: getOrSet("cgsuite_roles", INITIAL_ROLES) as Role[],
     services: getOrSet("cgsuite_services", INITIAL_SERVICES) as string[],
     currency: getOrSet("cgsuite_currency", "F CFA") as string,
+    entites: getOrSet("cgsuite_entites", INITIAL_ENTITES) as Entite[],
+    transactionsInterEntites: getOrSet("cgsuite_transactions_inter_entites", INITIAL_TRANSACTIONS_INTER_ENTITES) as TransactionInterEntites[],
+    lignesPersonnel: getOrSet("cgsuite_lignes_personnel", INITIAL_LIGNES_PERSONNEL) as LignePersonnel[],
   };
 };
 

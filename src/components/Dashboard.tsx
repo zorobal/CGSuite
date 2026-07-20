@@ -478,6 +478,22 @@ export default function Dashboard({
                   </div>
                   <ChevronRight size={16} className="text-indigo-600" />
                 </button>
+
+                {currentTenant.integration_active && (
+                  <button 
+                    onClick={() => onNavigateToTab("risksflow")}
+                    className="w-full flex items-center justify-between p-4 bg-emerald-50 hover:bg-emerald-100/60 rounded-xl text-left border border-emerald-100 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center space-x-3 text-sm text-[#0F172A]">
+                      <ShieldAlert size={17} className="text-emerald-700" />
+                      <div>
+                        <p className="font-black uppercase tracking-tight text-xs text-emerald-950">Contrôle interne RisksFlow</p>
+                        <p className="text-[11px] text-emerald-700 font-bold">Consulter les risques & audits</p>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-emerald-600" />
+                  </button>
+                )}
               </div>
 
               {/* Status information warning */}

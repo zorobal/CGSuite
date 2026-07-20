@@ -28,9 +28,52 @@ export interface EntrepriseCliente {
   language?: string;
   timezone?: string;
   fiscalYearStart?: string;
+  // RisksFlow integration
+  risksflwo_tenant_id?: string | null;
+  integration_active?: boolean;
+  // Multi-entity
+  structure_multi_entites?: boolean;
 }
 
 export type Tenant = EntrepriseCliente;
+
+export interface Entite {
+  id: string;
+  EntrepriseCliente_id: string;
+  nom: string;
+  type: "Siège" | "Filiale" | "Site";
+}
+
+export interface TransactionInterEntites {
+  id: string;
+  entite_emettrice_id: string;
+  entite_receveuse_id: string;
+  produit_service: string;
+  quantite: number;
+  periode: string; // e.g., "Janvier", "Février", etc. Or "Tous"
+  methode_valorisation: "cout_standard" | "cout_reel" | "cout_plus_marge" | "prix_marche_negocie";
+  taux_marge?: number | null; // % (used if methode = cout_plus_marge)
+  prix_unitaire_cession: number;
+  montant_total: number;
+  justification_prix_negocie?: string;
+}
+
+export interface IncrementAugmentation {
+  date_effet: string;
+  taux: number; // e.g., 2.5 for 2.5%
+  type: "collective" | "individuelle" | "catégorielle";
+}
+
+export interface LignePersonnel {
+  id: string;
+  EntrepriseCliente_id: string;
+  matricule: string;
+  categorie: string; // e.g., "Cadre", "Technicien", "Employé"
+  salaire_mensuel_brut: number;
+  date_entree: string;
+  date_sortie?: string | null;
+  historique_augmentations: IncrementAugmentation[];
+}
 
 export type RoleType = 
   | "SUPER_ADMIN_CABINET"
@@ -87,6 +130,10 @@ export interface Budget {
   status: "Brouillon" | "Soumis" | "Validé" | "Actif";
   validatedAt?: string;
   validatedBy?: string;
+  type?: "Ventes" | "Production" | "Approvisionnements" | "Investissement" | "AutresCharges" | "General";
+  budget_parent_id?: string | null;
+  sous_type_general?: "Tresorerie" | "CompteResultatPrevisionnel" | "BilanPrevisionnel" | null;
+  justification_ajustement?: string;
 }
 
 export interface BudgetLine {

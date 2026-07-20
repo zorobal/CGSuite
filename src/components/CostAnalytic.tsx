@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Tenant, CostCenter, AllocationKey, ServiceType } from "../types";
+import { Tenant, CostCenter, AllocationKey, ServiceType, Entite, TransactionInterEntites } from "../types";
 import { 
   Layers, Sliders, Play, CheckCircle, RefreshCw, 
   HelpCircle, AlertTriangle, TrendingUp, DollarSign
 } from "lucide-react";
+import TransferPricingConsole from "./TransferPricingConsole";
 
 interface CostAnalyticProps {
   currentTenant: Tenant;
@@ -18,6 +19,10 @@ interface CostAnalyticProps {
   onUpdateYear?: (year: number) => void;
   selectedMonth?: string;
   onUpdateMonth?: (month: string) => void;
+  entites?: Entite[];
+  transactionsInterEntites?: TransactionInterEntites[];
+  onUpdateEntites?: (list: Entite[]) => void;
+  onUpdateTransactions?: (list: TransactionInterEntites[]) => void;
 }
 
 export default function CostAnalytic({
@@ -30,7 +35,11 @@ export default function CostAnalytic({
   permissions,
   services = [],
   selectedYear,
-  selectedMonth
+  selectedMonth,
+  entites = [],
+  transactionsInterEntites = [],
+  onUpdateEntites = () => {},
+  onUpdateTransactions = () => {}
 }: CostAnalyticProps) {
   const activeKeys = allocationKeys.filter(k => k.tenantId === currentTenant.id);
   const activeCenters = costCenters.filter(c => c.tenantId === currentTenant.id);
@@ -135,7 +144,63 @@ export default function CostAnalytic({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      {/* Main Mode Tabs */}
+      <div className="flex border-b border-slate-200 gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => {
+            setAnalyticMode("production");
+            if (selectedKey) setTempDistribution(selectedKey.distribution);
+          }}
+          className={`pb-3 px-6 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+            analyticMode === "production"
+              ? "border-indigo-600 text-indigo-700 font-extrabold"
+              : "border-transparent text-slate-400 hover:text-slate-600"
+          }`}
+        >
+          Répartition Analytique (ABC) - Actif
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAnalyticMode("simulation");
+            if (selectedKey) setTempDistribution(selectedKey.distribution);
+          }}
+          className={`pb-3 px-6 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+            analyticMode === "simulation"
+              ? "border-indigo-600 text-indigo-700 font-extrabold"
+              : "border-transparent text-slate-400 hover:text-slate-600"
+          }`}
+        >
+          Simulation Explicative (ABC)
+        </button>
+        {currentTenant?.structure_multi_entites && (
+          <button
+            type="button"
+            onClick={() => setAnalyticMode("prix_cession")}
+            className={`pb-3 px-6 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              analyticMode === "prix_cession"
+                ? "border-amber-600 text-amber-700 font-extrabold"
+                : "border-transparent text-slate-400 hover:text-slate-600"
+            }`}
+          >
+            Prix de Cession Internes (P.C.I)
+          </button>
+        )}
+      </div>
+
+      {analyticMode === "prix_cession" ? (
+        <TransferPricingConsole
+          currentTenant={currentTenant}
+          entites={entites}
+          transactions={transactionsInterEntites}
+          onUpdateEntites={onUpdateEntites}
+          onUpdateTransactions={onUpdateTransactions}
+          currency={currency}
+          onAddAuditLog={onAddAuditLog}
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Cost Centers & Keys Management */}
         <div className="space-y-6 lg:col-span-1">
           {/* List of Cost Centers */}
@@ -208,34 +273,15 @@ export default function CostAnalytic({
                 </div>
               </div>
 
-              {/* DUAL MODE TABS: Production vs Simulation */}
-              <div className="flex border-b border-slate-100 pb-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAnalyticMode("production");
-                    // Reset sliders to original key distribution values
-                    setTempDistribution(selectedKey.distribution);
-                  }}
-                  className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
-                    analyticMode === "production"
-                      ? "border-emerald-600 text-emerald-800"
-                      : "border-transparent text-slate-400 hover:text-slate-600"
-                  }`}
-                >
-                  RÉPARTITION PRODUCTION ACTIVE (v{selectedKey.historyVersion})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAnalyticMode("simulation")}
-                  className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
-                    analyticMode === "simulation"
-                      ? "border-indigo-600 text-indigo-800"
-                      : "border-transparent text-slate-400 hover:text-slate-600"
-                  }`}
-                >
-                  SIMULATION EXPLICATIVE & AJUSTEMENTS
-                </button>
+              {/* Mode indicator */}
+              <div className="flex border-b border-slate-100 pb-2">
+                <span className={`pb-1 text-xs font-black uppercase tracking-wider border-b-2 transition-all ${
+                  analyticMode === "production"
+                    ? "border-emerald-600 text-emerald-800"
+                    : "border-indigo-600 text-indigo-800"
+                }`}>
+                  {analyticMode === "production" ? `REPARTITION PRODUCTION ACTIVE (v${selectedKey.historyVersion})` : "SIMULATION EXPLICATIVE & AJUSTEMENTS"}
+                </span>
               </div>
 
               {/* Mode Rendering */}
@@ -393,6 +439,7 @@ export default function CostAnalytic({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
