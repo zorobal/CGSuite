@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Tenant, CostCenter, AllocationKey, ServiceType, Entite, TransactionInterEntites } from "../types";
 import { 
   Layers, Sliders, Play, CheckCircle, RefreshCw, 
@@ -58,6 +58,21 @@ export default function CostAnalytic({
   const [tempDistribution, setTempDistribution] = useState<{ [key in ServiceType]?: number }>(
     selectedKey?.distribution || {}
   );
+
+  // Synchronize the selected key when switching tenants or when allocation keys list loads
+  useEffect(() => {
+    const tenantKeys = allocationKeys.filter(k => k.tenantId === currentTenant.id);
+    if (tenantKeys.length > 0) {
+      const exists = tenantKeys.some(k => k.id === selectedKeyId);
+      if (!exists) {
+        setSelectedKeyId(tenantKeys[0].id);
+        setTempDistribution(tenantKeys[0].distribution);
+      }
+    } else {
+      setSelectedKeyId("");
+      setTempDistribution({});
+    }
+  }, [currentTenant.id, allocationKeys.length, selectedKeyId]);
 
   // Total allocated cost pool to simulate
   const [costPool, setCostPool] = useState<number>(150000); // 150k base cost to split
@@ -225,7 +240,10 @@ export default function CostAnalytic({
 
           {/* List of Keys selection */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Clés de répartition actives</h3>
+            <div>
+              <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Clés de répartition actives</h3>
+              <p className="text-[10px] text-slate-500 font-medium mt-1">Sélectionnez une clé ci-dessous pour charger et visualiser son affectation analytique active :</p>
+            </div>
             <div className="space-y-3">
               {activeKeys.map(key => (
                 <button

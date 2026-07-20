@@ -360,7 +360,7 @@ export default function App() {
     { id: "dashboard", label: "Dashboard Analytique", icon: Activity },
     { id: "budget", label: "Gestion Budgétaire", icon: TrendingUp },
     { id: "analytic", label: "Comptabilité Analytique", icon: Layers },
-    { id: "workflows", label: "Suivi de Clôture", icon: Calendar },
+    { id: "workflows", label: "Suivi de Clôture & Workflows", icon: Calendar },
     { id: "ingestion", label: "Collecte & Saisie", icon: Database },
     ...(activeTenant?.integration_active ? [{ id: "risksflow", label: "Contrôle & Risques", icon: ShieldAlert }] : []),
     { id: "ai", label: "Copilote IA & Projections", icon: Cpu },
