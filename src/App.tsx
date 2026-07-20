@@ -762,6 +762,7 @@ export default function App() {
                   budgets={data.budgets}
                   onUpdateBudgets={(newBudgets) => handleUpdateData("budgets", newBudgets)}
                   currentUser={currentUser}
+                  onUpdateServices={(newServices) => handleUpdateData("services", newServices)}
                 />
               )}
 

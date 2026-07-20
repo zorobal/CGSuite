@@ -13,6 +13,7 @@ interface DataIngestionProps {
   currency?: string;
   permissions?: any;
   services?: string[];
+  onUpdateServices?: (services: string[]) => void;
   selectedYear?: number;
   onUpdateYear?: (year: number) => void;
   selectedMonth?: string;
@@ -32,6 +33,7 @@ export default function DataIngestion({
   currency = "F CFA",
   permissions,
   services = [],
+  onUpdateServices,
   selectedYear,
   selectedMonth,
   budgetLines = [],
@@ -42,6 +44,9 @@ export default function DataIngestion({
 }: DataIngestionProps) {
   const [ingestionMode, setIngestionMode] = useState<"erp" | "saisie">(currentTenant.hasERP ? "erp" : "saisie");
   
+  // Budget Import Version Selector (for "Initial" vs "Réalisé")
+  const [importBudgetVersion, setImportBudgetVersion] = useState<"Initial" | "Réalisé">("Initial");
+
   // Direct Saisie Form State
   const [recordType, setRecordType] = useState<"Vente" | "Achat" | "Charge" | "Paie" | "Trésorerie">("Achat");
   const [recordLabel, setRecordLabel] = useState("");
@@ -514,7 +519,50 @@ export default function DataIngestion({
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
+                    {/* Sélecteur de la version de budget à importer */}
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60 space-y-2">
+                      <span className="block text-[10px] font-black text-slate-500 uppercase tracking-wider">Version de budget cible pour l'importation</span>
+                      <div className="flex items-center space-x-6 mt-1">
+                        <label className="inline-flex items-center space-x-2 text-xs font-bold text-slate-700 cursor-pointer">
+                          <input 
+                            type="radio" 
+                            name="importBudgetVersion" 
+                            value="Initial" 
+                            checked={importBudgetVersion === "Initial"} 
+                            onChange={() => setImportBudgetVersion("Initial")}
+                            className="text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
+                          />
+                          <span>Initial (Prévu)</span>
+                        </label>
+                        <label className="inline-flex items-center space-x-2 text-xs font-bold text-slate-700 cursor-pointer">
+                          <input 
+                            type="radio" 
+                            name="importBudgetVersion" 
+                            value="Réalisé" 
+                            checked={importBudgetVersion === "Réalisé"} 
+                            onChange={() => setImportBudgetVersion("Réalisé")}
+                            className="text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
+                          />
+                          <span>Réalisé (Effectif)</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Carte d'explication du Gabarit d'Importation */}
+                    <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200/50 space-y-2 text-xs">
+                      <p className="font-black text-[#0F172A] text-[10px] uppercase tracking-wider">Structure du Gabarit d'Importation (CSV/Excel)</p>
+                      <p className="text-slate-500 leading-relaxed font-medium">
+                        Pour importer un budget, assurez-vous que les colonnes respectent l'ordre et les en-têtes suivants :
+                      </p>
+                      <div className="font-mono text-[9px] bg-slate-900 text-indigo-300 p-3 rounded-lg border border-slate-800 leading-normal overflow-x-auto whitespace-nowrap shadow-inner">
+                        Code Compte ; Libelle Compte ; Montant Annuel ; Service ; Janvier ; Février ; ... ; Décembre
+                      </div>
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wide">
+                        💡 Les services de la colonne <span className="text-indigo-600">Service</span> seront automatiquement ajoutés à vos filtres budgétaires.
+                      </p>
+                    </div>
+
                     <div className="relative border-2 border-dashed border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/10 p-6 rounded-xl text-center cursor-pointer transition-all space-y-2">
                       <input
                         type="file"
@@ -553,18 +601,18 @@ export default function DataIngestion({
                                 let parsedCount = 0;
 
                                 const activeYear = selectedYear || 2026;
-                                let activeBudget = budgets.find(b => b.tenantId === currentTenant.id && b.year === activeYear && b.version === "Initial");
+                                let activeBudget = budgets.find(b => b.tenantId === currentTenant.id && b.year === activeYear && b.version === importBudgetVersion);
                                 let targetBudgetId = "";
 
                                 if (activeBudget) {
                                   targetBudgetId = activeBudget.id;
                                 } else {
-                                  targetBudgetId = `budget-${currentTenant.id}-${activeYear}-initial-${Date.now()}`;
+                                  targetBudgetId = `budget-${currentTenant.id}-${activeYear}-${importBudgetVersion.toLowerCase()}-${Date.now()}`;
                                   const newBudget: Budget = {
                                     id: targetBudgetId,
                                     tenantId: currentTenant.id,
                                     year: activeYear,
-                                    version: "Initial",
+                                    version: importBudgetVersion,
                                     status: "Actif",
                                     validatedBy: currentUser?.name || "Système",
                                     validatedAt: new Date().toISOString().split("T")[0]
@@ -632,10 +680,19 @@ export default function DataIngestion({
                                   onUpdateBudgetLines([...otherLines, ...parsedLines]);
                                 }
 
+                                // Update global services list with any new services parsed from file
+                                const importedServices = Array.from(new Set(parsedLines.map(l => l.service).filter(Boolean)));
+                                if (importedServices.length > 0 && onUpdateServices) {
+                                  const uniqueNewServices = importedServices.filter(s => !services.includes(s));
+                                  if (uniqueNewServices.length > 0) {
+                                    onUpdateServices([...services, ...uniqueNewServices]);
+                                  }
+                                }
+
                                 setCsvFileName(name);
                                 setCsvRecordsCount(parsedCount);
                                 setCsvAnomalies(anomalies);
-                                onAddAuditLog("EXCEL_IMPORT_REAL", `Importation réelle de la balance (${parsedCount} écritures) : ${name}`);
+                                onAddAuditLog("EXCEL_IMPORT_REAL", `Importation réelle de la balance (${parsedCount} écritures) vers la version de budget ${importBudgetVersion} : ${name}`);
 
                               } else {
                                 const anomalies: string[] = [];
