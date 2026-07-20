@@ -47,6 +47,9 @@ export default function DataIngestion({
   // Budget Import Version Selector (for "Initial" vs "Réalisé")
   const [importBudgetVersion, setImportBudgetVersion] = useState<"Initial" | "Réalisé">("Initial");
 
+  // Selection of instructions template tab (Budget vs Invoice Journal)
+  const [activeTemplateTab, setActiveTemplateTab] = useState<"budget" | "facture">("budget");
+
   // Direct Saisie Form State
   const [recordType, setRecordType] = useState<"Vente" | "Achat" | "Charge" | "Paie" | "Trésorerie">("Achat");
   const [recordLabel, setRecordLabel] = useState("");
@@ -171,20 +174,180 @@ export default function DataIngestion({
     onAddAuditLog("DELETE_SAISIE_NATIVE", `Suppression de l'écriture : ${id}`);
   };
 
-  // Simulate Excel Drag & Drop Import
-  const handleFileDropSimulate = () => {
+  // Simulate Excel Drag & Drop Import (Balance/Budget or Invoices)
+  const handleFileDropSimulate = (type: "budget" | "facture") => {
     setImportingCsv(true);
     setCsvAnomalies([]);
     setTimeout(() => {
-      setCsvFileName("balance_comptable_juin_2026.csv");
-      setCsvRecordsCount(48);
-      // Simulate detection of structural accounting anomalies
-      setCsvAnomalies([
-        "Ligne 12: Compte 627800 non mappé dans le plan analytique. Corrigé automatiquement vers 'Charges Diverses'.",
-        `Ligne 34: Montant exceptionnel détecté (18 500 ${currency} sur Fournitures Bureau). Vigilance recommandée.`
-      ]);
+      if (type === "budget") {
+        setCsvFileName(`balance_comptable_juin_${selectedYear || 2026}.csv`);
+        setCsvRecordsCount(48);
+        setCsvAnomalies([
+          "Ligne 12: Compte 627800 non mappé dans le plan analytique. Corrigé automatiquement vers 'Charges Diverses'.",
+          `Ligne 34: Montant exceptionnel détecté (18 500 ${currency} sur Fournitures Bureau). Vigilance recommandée.`
+        ]);
+        
+        // Add a new simulated budget if not already present
+        const activeYear = selectedYear || 2026;
+        let activeBudget = budgets.find(b => b.tenantId === currentTenant.id && b.year === activeYear && b.version === importBudgetVersion);
+        let targetBudgetId = "";
+        const updatedBudgets = [...budgets];
+
+        if (activeBudget) {
+          targetBudgetId = activeBudget.id;
+        } else {
+          targetBudgetId = `budget-${currentTenant.id}-${activeYear}-${importBudgetVersion.toLowerCase()}-${Date.now()}`;
+          const newBudget: Budget = {
+            id: targetBudgetId,
+            tenantId: currentTenant.id,
+            year: activeYear,
+            version: importBudgetVersion,
+            status: "Actif",
+            validatedBy: currentUser?.name || "Système",
+            validatedAt: new Date().toISOString().split("T")[0]
+          };
+          updatedBudgets.push(newBudget);
+          if (onUpdateBudgets) {
+            onUpdateBudgets(updatedBudgets);
+          }
+        }
+
+        // Generate some mock budget lines
+        const mockLines: BudgetLine[] = [
+          {
+            id: `bl-sim-${Date.now()}-1`,
+            budgetId: targetBudgetId,
+            service: "Production",
+            accountCode: "606100",
+            accountLabel: "Électricité",
+            amount: 2400000,
+            monthlyBreakdown: Array(12).fill(200000),
+            comment: "Simulé",
+            updatedBy: "Système",
+            updatedAt: new Date().toISOString().split("T")[0]
+          },
+          {
+            id: `bl-sim-${Date.now()}-2`,
+            budgetId: targetBudgetId,
+            service: "RH",
+            accountCode: "641100",
+            accountLabel: "Salaires",
+            amount: 12000000,
+            monthlyBreakdown: Array(12).fill(1000000),
+            comment: "Simulé",
+            updatedBy: "Système",
+            updatedAt: new Date().toISOString().split("T")[0]
+          },
+          {
+            id: `bl-sim-${Date.now()}-3`,
+            budgetId: targetBudgetId,
+            service: "Commercial",
+            accountCode: "623000",
+            accountLabel: "Publicité",
+            amount: 1800000,
+            monthlyBreakdown: Array(12).fill(150000),
+            comment: "Simulé",
+            updatedBy: "Système",
+            updatedAt: new Date().toISOString().split("T")[0]
+          },
+          {
+            id: `bl-sim-${Date.now()}-4`,
+            budgetId: targetBudgetId,
+            service: "Marketing Digital",
+            accountCode: "623200",
+            accountLabel: "Réseaux Sociaux",
+            amount: 1500000,
+            monthlyBreakdown: Array(12).fill(125000),
+            comment: "Nouveau service simulé",
+            updatedBy: "Système",
+            updatedAt: new Date().toISOString().split("T")[0]
+          }
+        ];
+
+        if (onUpdateBudgetLines) {
+          const otherLines = budgetLines.filter(l => l.budgetId !== targetBudgetId);
+          onUpdateBudgetLines([...otherLines, ...mockLines]);
+        }
+
+        // Add any new service to central state
+        const importedServices = Array.from(new Set(mockLines.map(l => l.service).filter(Boolean)));
+        if (importedServices.length > 0 && onUpdateServices) {
+          const uniqueNewServices = importedServices.filter(s => !services.includes(s));
+          if (uniqueNewServices.length > 0) {
+            onUpdateServices([...services, ...uniqueNewServices]);
+          }
+        }
+
+        onAddAuditLog("EXCEL_IMPORT_SIMULATION", `Balance de Juin importée avec succès vers la version de budget ${importBudgetVersion}.`);
+      } else {
+        setCsvFileName(`journal_factures_juin_${selectedYear || 2026}.csv`);
+        setCsvRecordsCount(12);
+        setCsvAnomalies([
+          "Ligne 4: Facture n°FAC-2026-992 de 'EDF Pro' (18 500 F CFA). Validée avec succès.",
+          "Ligne 8: Double saisie de facture de 'Moulin d'Or' détectée et corrigée automatiquement."
+        ]);
+
+        // Generate some mock invoice records
+        const mockRecords: SaisieNativeRecord[] = [
+          {
+            id: `saisie-sim-${Date.now()}-1`,
+            tenantId: currentTenant.id,
+            type: "Achat",
+            label: "Facture n°FAC-992 - EDF Pro",
+            amount: 18500,
+            date: `${selectedYear || 2026}-06-05`,
+            service: "Production",
+            author: "Import Excel",
+            status: "Contrôlé",
+            ocrExtractedData: {
+              merchant: "EDF Pro",
+              taxAmount: "3700",
+              confidenceScore: 0.99
+            }
+          },
+          {
+            id: `saisie-sim-${Date.now()}-2`,
+            tenantId: currentTenant.id,
+            type: "Achat",
+            label: "Farine Seigle - Moulin d'Or",
+            amount: 1450000,
+            date: `${selectedYear || 2026}-06-10`,
+            service: "Production",
+            author: "Import Excel",
+            status: "Contrôlé",
+            ocrExtractedData: {
+              merchant: "Moulin d'Or",
+              taxAmount: "82500",
+              confidenceScore: 0.98
+            }
+          },
+          {
+            id: `saisie-sim-${Date.now()}-3`,
+            tenantId: currentTenant.id,
+            type: "Charge",
+            label: "Hébergement Cloud - AWS",
+            amount: 350000,
+            date: `${selectedYear || 2026}-06-12`,
+            service: "DSI Intégration",
+            author: "Import Excel",
+            status: "Contrôlé"
+          }
+        ];
+
+        onUpdateSaisieRecords([...saisieRecords, ...mockRecords]);
+
+        // Add any new service to central state
+        const importedServices = Array.from(new Set(mockRecords.map(r => r.service).filter(Boolean)));
+        if (importedServices.length > 0 && onUpdateServices) {
+          const uniqueNewServices = importedServices.filter(s => !services.includes(s));
+          if (uniqueNewServices.length > 0) {
+            onUpdateServices([...services, ...uniqueNewServices]);
+          }
+        }
+
+        onAddAuditLog("INVOICE_IMPORT_SIMULATION", "Journal de factures importé avec 12 écritures.");
+      }
       setImportingCsv(false);
-      onAddAuditLog("EXCEL_IMPORT_SIMULATION", "Balance de Juin importée avec 48 écritures.");
     }, 1500);
   };
 
@@ -549,18 +712,61 @@ export default function DataIngestion({
                       </div>
                     </div>
 
-                    {/* Carte d'explication du Gabarit d'Importation */}
-                    <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200/50 space-y-2 text-xs">
-                      <p className="font-black text-[#0F172A] text-[10px] uppercase tracking-wider">Structure du Gabarit d'Importation (CSV/Excel)</p>
-                      <p className="text-slate-500 leading-relaxed font-medium">
-                        Pour importer un budget, assurez-vous que les colonnes respectent l'ordre et les en-têtes suivants :
-                      </p>
-                      <div className="font-mono text-[9px] bg-slate-900 text-indigo-300 p-3 rounded-lg border border-slate-800 leading-normal overflow-x-auto whitespace-nowrap shadow-inner">
-                        Code Compte ; Libelle Compte ; Montant Annuel ; Service ; Janvier ; Février ; ... ; Décembre
+                    {/* Onglets d'explication de gabarits d'importation */}
+                    <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200/50 space-y-3">
+                      <div className="flex border-b border-slate-200 pb-1.5 justify-between items-center">
+                        <span className="font-black text-[#0F172A] text-[10px] uppercase tracking-wider">Aperçu de la structure requise</span>
+                        <div className="flex space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTemplateTab("budget")}
+                            className={`text-[9px] font-black uppercase px-2 py-0.5 rounded transition-all cursor-pointer ${
+                              activeTemplateTab === "budget"
+                                ? "bg-indigo-600 text-white shadow-xs"
+                                : "text-slate-400 hover:text-slate-600"
+                            }`}
+                          >
+                            Budget / Balance
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTemplateTab("facture")}
+                            className={`text-[9px] font-black uppercase px-2 py-0.5 rounded transition-all cursor-pointer ${
+                              activeTemplateTab === "facture"
+                                ? "bg-indigo-600 text-white shadow-xs"
+                                : "text-slate-400 hover:text-slate-600"
+                            }`}
+                          >
+                            Journal de Factures
+                          </button>
+                        </div>
                       </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wide">
-                        💡 Les services de la colonne <span className="text-indigo-600">Service</span> seront automatiquement ajoutés à vos filtres budgétaires.
-                      </p>
+
+                      {activeTemplateTab === "budget" ? (
+                        <div className="space-y-2 text-xs animate-fadeIn">
+                          <p className="text-slate-500 leading-relaxed font-medium">
+                            Pour importer un budget, respectez l'ordre et les en-têtes de colonnes suivants :
+                          </p>
+                          <div className="font-mono text-[9px] bg-slate-900 text-indigo-300 p-3 rounded-lg border border-slate-800 leading-normal overflow-x-auto whitespace-nowrap shadow-inner">
+                            Code Compte ; Libelle Compte ; Montant Annuel ; Service ; Janvier ; Février ; ... ; Décembre
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wide">
+                            💡 Les services de la colonne <span className="text-indigo-600">Service</span> alimenteront automatiquement vos filtres budgétaires.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 text-xs animate-fadeIn">
+                          <p className="text-slate-500 leading-relaxed font-medium">
+                            Pour importer un journal de factures, respectez l'ordre et les en-têtes de colonnes suivants :
+                          </p>
+                          <div className="font-mono text-[9px] bg-slate-900 text-teal-300 p-3 rounded-lg border border-slate-800 leading-normal overflow-x-auto whitespace-nowrap shadow-inner">
+                            Date ; Numero Facture ; Fournisseur ; Code Compte ; Service ; Montant HT ; TVA ; Montant TTC ; Statut ; Description
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wide">
+                            💡 Les services de la colonne <span className="text-teal-600">Service</span> s'intégreront automatiquement dans vos filtres analytiques.
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <div className="relative border-2 border-dashed border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/10 p-6 rounded-xl text-center cursor-pointer transition-all space-y-2">
@@ -776,15 +982,24 @@ export default function DataIngestion({
                       </p>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-100 flex flex-col space-y-2">
                       <span className="text-[9px] text-slate-400 font-bold uppercase">Ou utiliser une démo préchargée :</span>
-                      <button
-                        type="button"
-                        onClick={handleFileDropSimulate}
-                        className="text-[9px] font-black text-indigo-600 hover:text-indigo-800 uppercase tracking-wider bg-indigo-50 px-2 py-1 rounded"
-                      >
-                        Simuler balance_comptable_juin.csv
-                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleFileDropSimulate("budget")}
+                          className="text-[9px] font-black text-indigo-600 hover:text-indigo-800 uppercase tracking-wider bg-indigo-50 px-2 py-2 rounded text-center transition-colors cursor-pointer border border-indigo-100/50"
+                        >
+                          📈 Simuler balance_comptable_juin.csv
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFileDropSimulate("facture")}
+                          className="text-[9px] font-black text-teal-600 hover:text-teal-800 uppercase tracking-wider bg-teal-50 px-2 py-2 rounded text-center transition-colors cursor-pointer border border-teal-100/50"
+                        >
+                          📄 Simuler journal_factures_juin.csv
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
