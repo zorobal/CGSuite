@@ -237,12 +237,113 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
     ip_address VARCHAR(45) NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.ecarts (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    exercice VARCHAR(4) NOT NULL,
+    periode VARCHAR(50) NOT NULL,
+    code_comptable VARCHAR(50),
+    libelle_compte VARCHAR(255),
+    montant_budget NUMERIC(15, 2) DEFAULT 0.00,
+    montant_reel NUMERIC(15, 2) DEFAULT 0.00,
+    ecart_valeur NUMERIC(15, 2) DEFAULT 0.00,
+    ecart_pourcentage NUMERIC(10, 4) DEFAULT 0.00,
+    statut VARCHAR(50) DEFAULT 'Inconnu',
+    commentaire TEXT,
+    plan_action TEXT,
+    historique_json JSONB DEFAULT '[]'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.tasks (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    titre VARCHAR(255) NOT NULL,
+    description TEXT,
+    service_responsable VARCHAR(100) NOT NULL,
+    responsable_nom VARCHAR(255) NOT NULL,
+    date_echeance DATE NOT NULL,
+    statut VARCHAR(50) DEFAULT 'A faire',
+    date_completion TIMESTAMP WITH TIME ZONE,
+    piece_jointe_url TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.saisie_records (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    date_saisie DATE NOT NULL,
+    service VARCHAR(100) NOT NULL,
+    description TEXT NOT NULL,
+    montant NUMERIC(15, 2) NOT NULL,
+    code_analytique VARCHAR(50),
+    rubrique VARCHAR(255),
+    type_saisie VARCHAR(50) CHECK (type_saisie IN ('Recette', 'Dépense')),
+    statut VARCHAR(50) DEFAULT 'Draft'
+);
+
+CREATE TABLE IF NOT EXISTS public.roles (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    nom VARCHAR(255) NOT NULL,
+    description TEXT,
+    permissions_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    visibilites_json JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.services (
+    id VARCHAR(100) PRIMARY KEY,
+    nom VARCHAR(255) NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS public.entites (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    nom VARCHAR(255) NOT NULL,
+    type_entite VARCHAR(50) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.transactions_inter_entites (
+    id VARCHAR(50) PRIMARY KEY,
+    entite_emettrice_id VARCHAR(50) REFERENCES public.entites(id) ON DELETE CASCADE,
+    entite_receveuse_id VARCHAR(50) REFERENCES public.entites(id) ON DELETE CASCADE,
+    produit_service VARCHAR(255) NOT NULL,
+    quantite INT NOT NULL,
+    periode VARCHAR(50) NOT NULL,
+    methode_valorisation VARCHAR(50) NOT NULL,
+    taux_marge NUMERIC(10, 4),
+    prix_unitaire_cession NUMERIC(15, 2) NOT NULL,
+    montant_total NUMERIC(15, 2) NOT NULL,
+    justification_prix_negocie TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.lignes_personnel (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    matricule VARCHAR(50) NOT NULL,
+    categorie VARCHAR(100) NOT NULL,
+    salaire_mensuel_brut NUMERIC(15, 2) NOT NULL,
+    date_entree DATE NOT NULL,
+    historique_augmentations_json JSONB DEFAULT '[]'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.cgsuite_metadata (
+    key VARCHAR(255) PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Active le Row Level Security (RLS) pour l'isolation multi-tenant
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budget_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ecarts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.saisie_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.entites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transactions_inter_entites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lignes_personnel ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS tenant_isolation_policy ON public.budgets;
 CREATE POLICY tenant_isolation_policy ON public.budgets
@@ -533,12 +634,113 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
     ip_address VARCHAR(45) NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.ecarts (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    exercice VARCHAR(4) NOT NULL,
+    periode VARCHAR(50) NOT NULL,
+    code_comptable VARCHAR(50),
+    libelle_compte VARCHAR(255),
+    montant_budget NUMERIC(15, 2) DEFAULT 0.00,
+    montant_reel NUMERIC(15, 2) DEFAULT 0.00,
+    ecart_valeur NUMERIC(15, 2) DEFAULT 0.00,
+    ecart_pourcentage NUMERIC(10, 4) DEFAULT 0.00,
+    statut VARCHAR(50) DEFAULT 'Inconnu',
+    commentaire TEXT,
+    plan_action TEXT,
+    historique_json JSONB DEFAULT '[]'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.tasks (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    titre VARCHAR(255) NOT NULL,
+    description TEXT,
+    service_responsable VARCHAR(100) NOT NULL,
+    responsable_nom VARCHAR(255) NOT NULL,
+    date_echeance DATE NOT NULL,
+    statut VARCHAR(50) DEFAULT 'A faire',
+    date_completion TIMESTAMP WITH TIME ZONE,
+    piece_jointe_url TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.saisie_records (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    date_saisie DATE NOT NULL,
+    service VARCHAR(100) NOT NULL,
+    description TEXT NOT NULL,
+    montant NUMERIC(15, 2) NOT NULL,
+    code_analytique VARCHAR(50),
+    rubrique VARCHAR(255),
+    type_saisie VARCHAR(50) CHECK (type_saisie IN ('Recette', 'Dépense')),
+    statut VARCHAR(50) DEFAULT 'Draft'
+);
+
+CREATE TABLE IF NOT EXISTS public.roles (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    nom VARCHAR(255) NOT NULL,
+    description TEXT,
+    permissions_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    visibilites_json JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.services (
+    id VARCHAR(100) PRIMARY KEY,
+    nom VARCHAR(255) NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS public.entites (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    nom VARCHAR(255) NOT NULL,
+    type_entite VARCHAR(50) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.transactions_inter_entites (
+    id VARCHAR(50) PRIMARY KEY,
+    entite_emettrice_id VARCHAR(50) REFERENCES public.entites(id) ON DELETE CASCADE,
+    entite_receveuse_id VARCHAR(50) REFERENCES public.entites(id) ON DELETE CASCADE,
+    produit_service VARCHAR(255) NOT NULL,
+    quantite INT NOT NULL,
+    periode VARCHAR(50) NOT NULL,
+    methode_valorisation VARCHAR(50) NOT NULL,
+    taux_marge NUMERIC(10, 4),
+    prix_unitaire_cession NUMERIC(15, 2) NOT NULL,
+    montant_total NUMERIC(15, 2) NOT NULL,
+    justification_prix_negocie TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.lignes_personnel (
+    id VARCHAR(50) PRIMARY KEY,
+    tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
+    matricule VARCHAR(50) NOT NULL,
+    categorie VARCHAR(100) NOT NULL,
+    salaire_mensuel_brut NUMERIC(15, 2) NOT NULL,
+    date_entree DATE NOT NULL,
+    historique_augmentations_json JSONB DEFAULT '[]'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.cgsuite_metadata (
+    key VARCHAR(255) PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Active le Row Level Security (RLS) pour isoler les tenants sur Supabase
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budget_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ecarts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.saisie_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.entites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transactions_inter_entites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lignes_personnel ENABLE ROW LEVEL SECURITY;
 
 -- Politique d'isolation RLS stricte par tenant_id (Clé d'application)
 DROP POLICY IF EXISTS tenant_isolation_policy ON public.budgets;

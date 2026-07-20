@@ -1,4 +1,8 @@
-import { Tenant, User, Budget, BudgetLine, CostCenter, AllocationKey, AuditLog, SaisieNativeRecord, Task, Role } from "../types";
+import { 
+  Tenant, User, Budget, BudgetLine, CostCenter, AllocationKey, 
+  AuditLog, SaisieNativeRecord, Task, Role, Ecart, Entite, 
+  TransactionInterEntites, LignePersonnel 
+} from "../types";
 
 export interface SupabaseConfig {
   url: string;
@@ -131,6 +135,94 @@ const mapAuditLog = (al: AuditLog) => ({
   ip_address: al.ipAddress || '127.0.0.1'
 });
 
+const mapEcart = (e: Ecart) => ({
+  id: e.id,
+  tenant_id: e.tenantId,
+  exercice: '2026',
+  periode: 'Tous',
+  code_comptable: e.budgetLineId || '',
+  libelle_compte: e.accountLabel || '',
+  montant_budget: e.budgetedAmount || 0,
+  montant_reel: e.realizedAmount || 0,
+  ecart_valeur: e.varianceAmount || 0,
+  ecart_pourcentage: e.budgetedAmount > 0 ? (e.varianceAmount / e.budgetedAmount) * 100 : 0,
+  statut: e.justificationStatus || 'Non Justifié',
+  commentaire: e.justificationComment || null,
+  plan_action: null,
+  historique_json: []
+});
+
+const mapTask = (t: Task) => ({
+  id: t.id,
+  tenant_id: t.tenantId,
+  titre: t.title,
+  description: t.description || null,
+  service_responsable: t.service || 'Général',
+  responsable_nom: t.assignedTo || '',
+  date_echeance: t.dueDate,
+  statut: t.status,
+  date_completion: t.status === 'Terminé' ? new Date().toISOString() : null,
+  piece_jointe_url: null
+});
+
+const mapSaisieRecord = (sr: SaisieNativeRecord) => ({
+  id: sr.id,
+  tenant_id: sr.tenantId,
+  date_saisie: sr.date,
+  service: sr.service,
+  description: sr.label,
+  montant: sr.amount,
+  code_analytique: null,
+  rubrique: null,
+  type_saisie: sr.type === 'Vente' ? 'Recette' : 'Dépense',
+  statut: sr.status === 'Contrôlé' ? 'Validated' : sr.status === 'Rejeté' ? 'Rejected' : 'Draft'
+});
+
+const mapRole = (r: Role) => ({
+  id: r.id,
+  tenant_id: r.tenantId || null,
+  nom: r.name,
+  description: r.description,
+  permissions_json: r.modulePermissions || {},
+  visibilites_json: r.moduleVisibility || {}
+});
+
+const mapService = (s: string) => ({
+  id: `srv-${btoa(encodeURIComponent(s)).replace(/=/g, '').toLowerCase()}`,
+  nom: s
+});
+
+const mapEntite = (e: Entite) => ({
+  id: e.id,
+  tenant_id: e.EntrepriseCliente_id,
+  nom: e.nom,
+  type_entite: e.type
+});
+
+const mapTransactionInterEntites = (t: TransactionInterEntites) => ({
+  id: t.id,
+  entite_emettrice_id: t.entite_emettrice_id,
+  entite_receveuse_id: t.entite_receveuse_id,
+  produit_service: t.produit_service,
+  quantite: t.quantite,
+  periode: t.periode,
+  methode_valorisation: t.methode_valorisation,
+  taux_marge: t.taux_marge || null,
+  prix_unitaire_cession: t.prix_unitaire_cession,
+  montant_total: t.montant_total,
+  justification_prix_negocie: t.justification_prix_negocie || null
+});
+
+const mapLignePersonnel = (lp: LignePersonnel) => ({
+  id: lp.id,
+  tenant_id: lp.EntrepriseCliente_id,
+  matricule: lp.matricule,
+  categorie: lp.categorie,
+  salaire_mensuel_brut: lp.salaire_mensuel_brut,
+  date_entree: lp.date_entree,
+  historique_augmentations_json: lp.historique_augmentations || []
+});
+
 // Helper to send individual tables upsert requests to PostgREST
 async function upsertToSupabaseTable(url: string, anonKey: string, table: string, data: any[]): Promise<boolean> {
   if (data.length === 0) return true;
@@ -173,7 +265,6 @@ export async function syncAllToSupabase(data: any): Promise<{ success: boolean; 
 
   try {
     // A. Master Backup State Upsert (into metadata table for bulletproof recovery)
-    // We try to save the entire state in cgsuite_metadata. If the metadata table doesn't exist yet, we catch it.
     const metadataPayload = [{
       key: 'global_state',
       value: data,
@@ -189,9 +280,9 @@ export async function syncAllToSupabase(data: any): Promise<{ success: boolean; 
         'Prefer': 'resolution=merge-duplicates'
       },
       body: JSON.stringify(metadataPayload)
-    }).catch(err => console.log("cgsuite_metadata table not available yet, syncing normal relational tables instead."));
+    }).catch(err => console.log("cgsuite_metadata table not available yet, syncing individual tables instead."));
 
-    // B. Relational tables upsert
+    // B. Relational tables mapping
     const tenantsData = (data.tenants || []).map(mapTenant);
     const usersData = (data.users || []).map(mapUser);
     const budgetsData = (data.budgets || []).map((b: Budget) => mapBudget(b, data.budgetLines || []));
@@ -199,8 +290,16 @@ export async function syncAllToSupabase(data: any): Promise<{ success: boolean; 
     const costCentersData = (data.costCenters || []).map(mapCostCenter);
     const allocationKeysData = (data.allocationKeys || []).map(mapAllocationKey);
     const auditLogsData = (data.auditLogs || []).map(mapAuditLog);
+    const ecartsData = (data.ecarts || []).map(mapEcart);
+    const tasksData = (data.tasks || []).map(mapTask);
+    const saisieRecordsData = (data.saisieRecords || []).map(mapSaisieRecord);
+    const rolesData = (data.roles || []).map(mapRole);
+    const servicesData = (data.services || []).map(mapService);
+    const entitesData = (data.entites || []).map(mapEntite);
+    const transactionsData = (data.transactionsInterEntites || []).map(mapTransactionInterEntites);
+    const lignesPersonnelData = (data.lignesPersonnel || []).map(mapLignePersonnel);
 
-    // Run parallel upserts
+    // Run parallel upserts for all 15 relational tables
     await Promise.all([
       upsertToSupabaseTable(url, anonKey, 'tenants', tenantsData),
       upsertToSupabaseTable(url, anonKey, 'users', usersData),
@@ -208,7 +307,15 @@ export async function syncAllToSupabase(data: any): Promise<{ success: boolean; 
       upsertToSupabaseTable(url, anonKey, 'budget_lines', budgetLinesData),
       upsertToSupabaseTable(url, anonKey, 'cost_centers', costCentersData),
       upsertToSupabaseTable(url, anonKey, 'allocation_keys', allocationKeysData),
-      upsertToSupabaseTable(url, anonKey, 'audit_logs', auditLogsData)
+      upsertToSupabaseTable(url, anonKey, 'audit_logs', auditLogsData),
+      upsertToSupabaseTable(url, anonKey, 'ecarts', ecartsData),
+      upsertToSupabaseTable(url, anonKey, 'tasks', tasksData),
+      upsertToSupabaseTable(url, anonKey, 'saisie_records', saisieRecordsData),
+      upsertToSupabaseTable(url, anonKey, 'roles', rolesData),
+      upsertToSupabaseTable(url, anonKey, 'services', servicesData),
+      upsertToSupabaseTable(url, anonKey, 'entites', entitesData),
+      upsertToSupabaseTable(url, anonKey, 'transactions_inter_entites', transactionsData),
+      upsertToSupabaseTable(url, anonKey, 'lignes_personnel', lignesPersonnelData)
     ]);
 
     return { success: true, message: "Données synchronisées en temps réel avec Supabase !" };
@@ -247,26 +354,44 @@ export async function loadAllFromSupabase(): Promise<any | null> {
   // 2nd Priority: Fall back to pulling from individual tables if cgsuite_metadata is not found
   try {
     const fetchTable = async (table: string): Promise<any[]> => {
-      const res = await fetch(`${url}/rest/v1/${table}?select=*`, {
-        headers: {
-          'apikey': anonKey,
-          'Authorization': `Bearer ${anonKey}`
+      try {
+        const res = await fetch(`${url}/rest/v1/${table}?select=*`, {
+          headers: {
+            'apikey': anonKey,
+            'Authorization': `Bearer ${anonKey}`
+          }
+        });
+        if (res.ok) {
+          return await res.json();
         }
-      });
-      if (res.ok) {
-        return await res.json();
+        console.warn(`Fetch table ${table} returned status ${res.status}`);
+        return [];
+      } catch (e) {
+        console.warn(`Error fetching table ${table}:`, e);
+        return [];
       }
-      return [];
     };
 
-    const [tenants, users, budgets, budgetLines, costCenters, allocationKeys, auditLogs] = await Promise.all([
+    // Parallel fetch of all 15 relational tables (with resilient fallbacks)
+    const [
+      tenants, users, budgets, budgetLines, costCenters, allocationKeys, auditLogs,
+      ecarts, tasks, saisieRecords, roles, services, entites, transactions, lignesPersonnel
+    ] = await Promise.all([
       fetchTable('tenants'),
       fetchTable('users'),
       fetchTable('budgets'),
       fetchTable('budget_lines'),
       fetchTable('cost_centers'),
       fetchTable('allocation_keys'),
-      fetchTable('audit_logs')
+      fetchTable('audit_logs'),
+      fetchTable('ecarts'),
+      fetchTable('tasks'),
+      fetchTable('saisie_records'),
+      fetchTable('roles'),
+      fetchTable('services'),
+      fetchTable('entites'),
+      fetchTable('transactions_inter_entites'),
+      fetchTable('lignes_personnel')
     ]);
 
     if (tenants.length === 0) return null;
@@ -362,7 +487,90 @@ export async function loadAllFromSupabase(): Promise<any | null> {
       ipAddress: al.ip_address || '127.0.0.1'
     }));
 
-    console.log("Reconstructed partial state from relational tables.");
+    const mappedEcarts: Ecart[] = ecarts.map(e => ({
+      id: e.id,
+      tenantId: e.tenant_id,
+      service: 'Général',
+      budgetLineId: e.code_comptable || '',
+      accountLabel: e.libelle_compte || '',
+      budgetedAmount: parseFloat(e.montant_budget) || 0,
+      realizedAmount: parseFloat(e.montant_reel) || 0,
+      varianceAmount: parseFloat(e.ecart_valeur) || 0,
+      effectVolume: 0,
+      effectPrice: 0,
+      effectMix: 0,
+      justificationStatus: e.statut || 'Non Justifié',
+      justificationComment: e.commentaire || undefined
+    }));
+
+    const mappedTasks: Task[] = tasks.map(t => ({
+      id: t.id,
+      tenantId: t.tenant_id,
+      title: t.titre || '',
+      description: t.description || '',
+      type: 'Clôture',
+      service: t.service_responsable || 'Général',
+      assignedTo: t.responsable_nom || '',
+      dueDate: t.date_echeance || '',
+      status: t.statut || 'À faire',
+      comments: []
+    }));
+
+    const mappedSaisieRecords: SaisieNativeRecord[] = saisieRecords.map(sr => ({
+      id: sr.id,
+      tenantId: sr.tenant_id,
+      type: sr.type_saisie === 'Recette' ? 'Vente' : 'Achat',
+      label: sr.description || '',
+      amount: parseFloat(sr.montant) || 0,
+      date: sr.date_saisie || '',
+      service: sr.service || '',
+      author: 'Comptable',
+      status: sr.statut === 'Validated' ? 'Contrôlé' : sr.statut === 'Rejected' ? 'Rejeté' : 'En attente'
+    }));
+
+    const mappedRoles: Role[] = roles.map(r => ({
+      id: r.id,
+      tenantId: r.tenant_id,
+      name: r.nom || '',
+      description: r.description || '',
+      modulePermissions: r.permissions_json || {},
+      moduleVisibility: r.visibilites_json || {}
+    }));
+
+    const mappedServices: string[] = services.map(s => s.nom);
+
+    const mappedEntites: Entite[] = entites.map(e => ({
+      id: e.id,
+      EntrepriseCliente_id: e.tenant_id,
+      nom: e.nom || '',
+      type: e.type_entite || 'Siège'
+    }));
+
+    const mappedTransactions: TransactionInterEntites[] = transactions.map(t => ({
+      id: t.id,
+      entite_emettrice_id: t.entite_emettrice_id,
+      entite_receveuse_id: t.entite_receveuse_id,
+      produit_service: t.produit_service || '',
+      quantite: parseInt(t.quantite) || 0,
+      periode: t.periode || '',
+      methode_valorisation: t.methode_valorisation || 'cout_plus_marge',
+      taux_marge: t.taux_marge ? parseFloat(t.taux_marge) : undefined,
+      prix_unitaire_cession: parseFloat(t.prix_unitaire_cession) || 0,
+      montant_total: parseFloat(t.montant_total) || 0,
+      justification_prix_negocie: t.justification_prix_negocie
+    }));
+
+    const mappedLignesPersonnel: LignePersonnel[] = lignesPersonnel.map(lp => ({
+      id: lp.id,
+      EntrepriseCliente_id: lp.tenant_id,
+      matricule: lp.matricule || '',
+      categorie: lp.categorie || 'Employé',
+      salaire_mensuel_brut: parseFloat(lp.salaire_mensuel_brut) || 0,
+      date_entree: lp.date_entree || '',
+      historique_augmentations: lp.historique_augmentations_json || []
+    }));
+
+    console.log("🎉 Reconstructed complete application state from all 15 individual relational tables!");
     return {
       tenants: mappedTenants,
       users: mappedUsers,
@@ -371,12 +579,15 @@ export async function loadAllFromSupabase(): Promise<any | null> {
       costCenters: mappedCostCenters,
       allocationKeys: mappedAllocationKeys,
       auditLogs: mappedAuditLogs,
-      ecarts: [],
-      tasks: [],
-      saisieRecords: [],
-      roles: [],
-      services: [],
-      currency: "F CFA"
+      ecarts: mappedEcarts,
+      tasks: mappedTasks,
+      saisieRecords: mappedSaisieRecords,
+      roles: mappedRoles,
+      services: mappedServices.length > 0 ? mappedServices : ["Direction Générale", "Finance", "Commercial", "Production", "RH", "Achats", "DSI", "Marketing"],
+      currency: "F CFA",
+      entites: mappedEntites,
+      transactionsInterEntites: mappedTransactions,
+      lignesPersonnel: mappedLignesPersonnel
     };
   } catch (error) {
     console.warn("Failed to fetch from individual tables:", error);

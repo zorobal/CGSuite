@@ -351,19 +351,24 @@ export default function App() {
     return false;
   };
 
+  // Dynamically resolve activeTenant to always access the most up-to-date values from central state
+  const activeTenant = currentTenant 
+    ? (data?.tenants?.find((t: Tenant) => t.id === currentTenant.id) || currentTenant)
+    : null;
+
   const navItems = [
     { id: "dashboard", label: "Dashboard Analytique", icon: Activity },
     { id: "budget", label: "Gestion Budgétaire", icon: TrendingUp },
     { id: "analytic", label: "Comptabilité Analytique", icon: Layers },
     { id: "workflows", label: "Suivi de Clôture", icon: Calendar },
     { id: "ingestion", label: "Collecte & Saisie", icon: Database },
-    ...(currentTenant?.integration_active ? [{ id: "risksflow", label: "Contrôle & Risques", icon: ShieldAlert }] : []),
+    ...(activeTenant?.integration_active ? [{ id: "risksflow", label: "Contrôle & Risques", icon: ShieldAlert }] : []),
     { id: "ai", label: "Copilote IA & Projections", icon: Cpu },
     { id: "admin", label: "Habilitations & SecOps", icon: ShieldCheck }
   ].filter(item => isTabVisible(item.id));
 
   // Determine is transverse cabinet session active
-  const isTransverseActive = currentUser.role === "SUPER_ADMIN" && currentTenant !== null;
+  const isTransverseActive = currentUser.role === "SUPER_ADMIN" && activeTenant !== null;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row text-[#0F172A] font-sans antialiased">
@@ -402,16 +407,16 @@ export default function App() {
         </div>
 
         {/* Current Working Tenant Context (Section 6.2) */}
-        {currentTenant && (
+        {activeTenant && (
           <div className="p-4 border-b border-slate-800 bg-slate-950/70 space-y-1">
             <span className="block text-[8px] uppercase font-black text-slate-400 tracking-[0.2em]">
               Tenant actif (RLS Chiffré)
             </span>
             <div className="flex items-center space-x-2">
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: currentTenant.primaryColor }} />
-              <p className="text-xs font-black uppercase text-white truncate">{currentTenant.name}</p>
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeTenant.primaryColor }} />
+              <p className="text-xs font-black uppercase text-white truncate">{activeTenant.name}</p>
             </div>
-            <p className="text-[9px] font-mono font-bold text-indigo-400">{currentTenant.dbSchema}</p>
+            <p className="text-[9px] font-mono font-bold text-indigo-400">{activeTenant.dbSchema}</p>
           </div>
         )}
 
@@ -472,7 +477,7 @@ export default function App() {
             </div>
           )}
 
-          {currentTenant && navItems.map(item => {
+          {activeTenant && navItems.map(item => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
@@ -550,11 +555,11 @@ export default function App() {
         )}
 
         {/* Permanent Top Banner - Transverse Access (Section 6.2) */}
-        {isTransverseActive && currentTenant && (
+        {isTransverseActive && activeTenant && (
           <div className="bg-gradient-to-r from-amber-600 to-amber-700 text-white px-6 py-2.5 text-xs font-black uppercase tracking-wider flex items-center justify-between shadow-md">
             <div className="flex items-center space-x-2">
               <ShieldAlert size={14} className="shrink-0 animate-pulse" />
-              <span>Session Transverse Active : {currentUser.name} sur le tenant de {currentTenant.name}. Toutes les actions sont explicitement auditées.</span>
+              <span>Session Transverse Active : {currentUser.name} sur le tenant de {activeTenant.name}. Toutes les actions sont explicitement auditées.</span>
             </div>
             <button
               onClick={handleExitTransverse}
@@ -566,7 +571,7 @@ export default function App() {
         )}
 
         {/* Workspace Period Filter Bar (Docked / Sticky at the Top for Tenant Views) */}
-        {currentTenant && (
+        {activeTenant && (
           <div className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0 z-10 shadow-xs">
             <div className="flex items-center space-x-3.5 w-full sm:w-auto">
               <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
@@ -656,11 +661,11 @@ export default function App() {
           )}
 
           {/* Regular Tenant Modules */}
-          {currentTenant && (
+          {activeTenant && (
             <div className="animate-fadeIn">
               {activeTab === "dashboard" && (
                 <Dashboard
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   tenants={data.tenants}
                   currentUser={currentUser}
                   budgets={data.budgets}
@@ -680,7 +685,7 @@ export default function App() {
 
               {activeTab === "budget" && (
                 <BudgetManager
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   budgets={data.budgets}
                   budgetLines={data.budgetLines}
                   ecarts={data.ecarts}
@@ -703,7 +708,7 @@ export default function App() {
 
               {activeTab === "analytic" && (
                 <CostAnalytic
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   costCenters={data.costCenters}
                   allocationKeys={data.allocationKeys}
                   onUpdateAllocationKeys={(keys) => handleUpdateData("allocationKeys", keys)}
@@ -724,7 +729,7 @@ export default function App() {
 
               {activeTab === "workflows" && (
                 <Workflows
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   tasks={data.tasks}
                   auditLogs={data.auditLogs}
                   currentUser={currentUser}
@@ -741,7 +746,7 @@ export default function App() {
 
               {activeTab === "ingestion" && (
                 <DataIngestion
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   saisieRecords={data.saisieRecords}
                   onUpdateSaisieRecords={(records) => handleUpdateData("saisieRecords", records)}
                   onAddAuditLog={handleAddAuditLog}
@@ -762,7 +767,7 @@ export default function App() {
 
               {activeTab === "ai" && (
                 <AIAssistant
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   budgets={data.budgets}
                   budgetLines={data.budgetLines}
                   ecarts={data.ecarts}
@@ -776,7 +781,7 @@ export default function App() {
 
               {activeTab === "risksflow" && (
                 <RisksFlowIntegration
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   currentUser={currentUser}
                   onAddAuditLog={handleAddAuditLog}
                 />
@@ -784,7 +789,7 @@ export default function App() {
 
               {activeTab === "admin" && (
                 <AdminPanel
-                  currentTenant={currentTenant}
+                  currentTenant={activeTenant}
                   currentUser={currentUser}
                   users={data.users}
                   roles={data.roles}

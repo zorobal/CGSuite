@@ -660,8 +660,8 @@ export default function AdminPanel({
           <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-6">
             
             {/* Dual Mode Subtabs */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-              <div className="flex space-x-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
                 <button
                   type="button"
                   onClick={() => setAdminActiveTab("collaborateurs")}
@@ -723,7 +723,7 @@ export default function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setShowAddUserForm(!showAddUserForm)}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-2 rounded-lg flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-2 rounded-lg flex items-center space-x-1.5 cursor-pointer shadow-xs shrink-0 self-start lg:self-center"
                 >
                   <PlusCircle size={12} />
                   <span>Nouveau Collaborateur</span>
