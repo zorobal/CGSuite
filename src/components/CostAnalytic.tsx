@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import React from "react";
 import { Tenant, CostCenter, AllocationKey, ServiceType, Entite, TransactionInterEntites } from "../types";
 import { 
   Layers, Sliders, Play, CheckCircle, RefreshCw, 
@@ -76,6 +77,69 @@ export default function CostAnalytic({
 
   // Total allocated cost pool to simulate
   const [costPool, setCostPool] = useState<number>(150000); // 150k base cost to split
+
+  // New Key creation form states
+  const [showCreateKey, setShowCreateKey] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyBase, setNewKeyBase] = useState("");
+  const [newKeyDistribution, setNewKeyDistribution] = useState<{ [key: string]: number }>({});
+  const [createKeyError, setCreateKeyError] = useState("");
+
+  const availableServices = services.length > 0 ? services : ["Production", "RH", "Commercial", "Finance"];
+
+  const handleOpenCreateKey = () => {
+    // Distribute equally initially
+    const dist: { [key: string]: number } = {};
+    const equalShare = Math.floor(100 / availableServices.length);
+    availableServices.forEach((s, idx) => {
+      dist[s] = idx === 0 ? equalShare + (100 - equalShare * availableServices.length) : equalShare;
+    });
+    setNewKeyDistribution(dist);
+    setNewKeyName("");
+    setNewKeyBase("");
+    setCreateKeyError("");
+    setShowCreateKey(true);
+  };
+
+  const handleCreateNewKeySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKeyName.trim()) {
+      setCreateKeyError("Veuillez indiquer un intitulé pour la clé.");
+      return;
+    }
+    if (!newKeyBase.trim()) {
+      setCreateKeyError("Veuillez définir le driver / base de calcul.");
+      return;
+    }
+
+    const total = (Object.values(newKeyDistribution) as number[]).reduce((sum, v) => sum + v, 0);
+    if (total !== 100) {
+      setCreateKeyError(`Le total des pondérations doit faire exactement 100% (actuel: ${total}%).`);
+      return;
+    }
+
+    const newKey: AllocationKey = {
+      id: `key-custom-${Date.now()}`,
+      tenantId: currentTenant.id,
+      name: newKeyName.trim(),
+      baseCalculation: newKeyBase.trim(),
+      distribution: newKeyDistribution,
+      historyVersion: 1
+    };
+
+    onUpdateAllocationKeys([...allocationKeys, newKey]);
+    onAddAuditLog("CREATE_ALLOCATION_KEY", `Nouvelle clé créée : ${newKeyName} (${newKeyBase})`);
+    
+    // Select this new key immediately
+    setSelectedKeyId(newKey.id);
+    setTempDistribution(newKey.distribution);
+    
+    // Reset form states
+    setShowCreateKey(false);
+    setNewKeyName("");
+    setNewKeyBase("");
+    setCreateKeyError("");
+  };
 
   // Trigger when selecting another key to simulate
   const handleSelectKey = (id: string) => {
@@ -240,29 +304,138 @@ export default function CostAnalytic({
 
           {/* List of Keys selection */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <div>
-              <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Clés de répartition actives</h3>
-              <p className="text-[10px] text-slate-500 font-medium mt-1">Sélectionnez une clé ci-dessous pour charger et visualiser son affectation analytique active :</p>
-            </div>
-            <div className="space-y-3">
-              {activeKeys.map(key => (
+            <div className="flex justify-between items-center">
+              <div>
+                <h3 className="font-black text-[#0F172A] text-xs uppercase tracking-wider">Clés de répartition actives</h3>
+                <p className="text-[10px] text-slate-500 font-medium mt-1">Sélectionnez une clé ci-dessous pour charger et visualiser son affectation analytique active :</p>
+              </div>
+              {!showCreateKey && (
                 <button
-                  key={key.id}
-                  onClick={() => handleSelectKey(key.id)}
-                  className={`w-full p-4 rounded-xl border text-left text-xs transition-all flex justify-between items-center ${
-                    selectedKeyId === key.id
-                      ? "border-indigo-600 bg-indigo-50/30 shadow-sm font-black"
-                      : "border-slate-100 hover:bg-slate-50 bg-white"
-                  }`}
+                  type="button"
+                  onClick={handleOpenCreateKey}
+                  className="text-[9px] bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase tracking-wider px-2 py-1 rounded cursor-pointer transition-colors shadow-2xs"
                 >
-                  <div>
-                    <p className="font-black text-[#0F172A] uppercase tracking-tight text-xs">{key.name}</p>
-                    <p className="text-[10px] text-slate-400 font-bold mt-1 uppercase tracking-wide">{key.baseCalculation}</p>
-                  </div>
-                  <span className="text-[10px] bg-slate-100 px-2 py-1 rounded font-black text-slate-700 uppercase">v{key.historyVersion}</span>
+                  ➕ Nouvelle Clé
                 </button>
-              ))}
+              )}
             </div>
+
+            {showCreateKey ? (
+              <form onSubmit={handleCreateNewKeySubmit} className="bg-slate-50 p-4 rounded-xl border border-indigo-100 space-y-3 text-xs animate-fadeIn">
+                <div className="flex justify-between items-center border-b border-indigo-100 pb-1.5">
+                  <span className="font-black text-indigo-950 text-[10px] uppercase tracking-wider">🆕 Créer une Clé de répartition</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateKey(false)}
+                    className="text-slate-400 hover:text-slate-600 text-[9px] uppercase font-black"
+                  >
+                    Fermer
+                  </button>
+                </div>
+
+                {createKeyError && (
+                  <p className="p-2 bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-bold rounded">
+                    {createKeyError}
+                  </p>
+                )}
+
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">Intitulé de la Clé *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Répartition loyer par m2"
+                    value={newKeyName}
+                    onChange={(e) => setNewKeyName(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded font-bold bg-white text-slate-900 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">Driver / Base de calcul *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Surface occupée en m²"
+                    value={newKeyBase}
+                    onChange={(e) => setNewKeyBase(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded font-bold bg-white text-slate-900 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-2 border-t border-indigo-100 pt-2.5">
+                  <span className="block text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Pondération par service (%) :</span>
+                  {availableServices.map(service => (
+                    <div key={service} className="flex items-center justify-between gap-2 bg-white/50 p-1.5 rounded border border-slate-100">
+                      <span className="font-extrabold text-[10px] text-slate-700 uppercase tracking-tight">{service}</span>
+                      <div className="flex items-center space-x-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={newKeyDistribution[service] || 0}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value) || 0;
+                            setNewKeyDistribution(prev => ({ ...prev, [service]: val }));
+                          }}
+                          className="w-12 text-center px-1 py-0.5 border border-slate-200 rounded text-xs font-black text-indigo-700"
+                        />
+                        <span className="text-[10px] text-slate-400 font-bold">%</span>
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {/* Total indicator */}
+                  {(() => {
+                    const total = (Object.values(newKeyDistribution) as number[]).reduce((sum, v) => sum + v, 0);
+                    return (
+                      <div className="flex justify-between items-center text-[10px] font-black pt-1">
+                        <span className="text-slate-400 uppercase">Total :</span>
+                        <span className={total === 100 ? "text-emerald-600 font-extrabold font-mono" : "text-rose-600 font-extrabold font-mono"}>
+                          {total} % / 100 %
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="flex gap-2 pt-2 border-t border-indigo-100">
+                  <button
+                    type="submit"
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-[10px] tracking-wider py-1.5 rounded transition-colors cursor-pointer shadow-xs"
+                  >
+                    Enregistrer la Clé
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateKey(false)}
+                    className="bg-slate-200 hover:bg-slate-300 text-slate-700 font-black uppercase text-[10px] tracking-wider py-1.5 px-2.5 rounded transition-colors cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-3">
+                {activeKeys.map(key => (
+                  <button
+                    key={key.id}
+                    onClick={() => handleSelectKey(key.id)}
+                    className={`w-full p-4 rounded-xl border text-left text-xs transition-all flex justify-between items-center ${
+                      selectedKeyId === key.id
+                        ? "border-indigo-600 bg-indigo-50/30 shadow-sm font-black"
+                        : "border-slate-100 hover:bg-slate-50 bg-white"
+                    }`}
+                  >
+                    <div>
+                      <p className="font-black text-[#0F172A] uppercase tracking-tight text-xs">{key.name}</p>
+                      <p className="text-[10px] text-slate-400 font-bold mt-1 uppercase tracking-wide">{key.baseCalculation}</p>
+                    </div>
+                    <span className="text-[10px] bg-slate-100 px-2 py-1 rounded font-black text-slate-700 uppercase">v{key.historyVersion}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
