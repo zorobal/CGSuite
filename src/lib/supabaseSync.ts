@@ -119,8 +119,10 @@ const mapCostCenter = (cc: CostCenter) => ({
 const mapAllocationKey = (ak: AllocationKey) => ({
   id: ak.id,
   tenant_id: ak.tenantId,
-  source_center_id: ak.id,
-  target_centers_json: ak.distribution || {},
+  name: ak.name,
+  base_calculation: ak.baseCalculation,
+  distribution: ak.distribution || {},
+  history_version: ak.historyVersion || 1,
   is_active: true
 });
 
@@ -300,23 +302,32 @@ export async function syncAllToSupabase(data: any): Promise<{ success: boolean; 
     const lignesPersonnelData = (data.lignesPersonnel || []).map(mapLignePersonnel);
 
     // Run parallel upserts for all 15 relational tables
-    await Promise.all([
-      upsertToSupabaseTable(url, anonKey, 'tenants', tenantsData),
-      upsertToSupabaseTable(url, anonKey, 'users', usersData),
-      upsertToSupabaseTable(url, anonKey, 'budgets', budgetsData),
-      upsertToSupabaseTable(url, anonKey, 'budget_lines', budgetLinesData),
-      upsertToSupabaseTable(url, anonKey, 'cost_centers', costCentersData),
-      upsertToSupabaseTable(url, anonKey, 'allocation_keys', allocationKeysData),
-      upsertToSupabaseTable(url, anonKey, 'audit_logs', auditLogsData),
-      upsertToSupabaseTable(url, anonKey, 'ecarts', ecartsData),
-      upsertToSupabaseTable(url, anonKey, 'tasks', tasksData),
-      upsertToSupabaseTable(url, anonKey, 'saisie_records', saisieRecordsData),
-      upsertToSupabaseTable(url, anonKey, 'roles', rolesData),
-      upsertToSupabaseTable(url, anonKey, 'services', servicesData),
-      upsertToSupabaseTable(url, anonKey, 'entites', entitesData),
-      upsertToSupabaseTable(url, anonKey, 'transactions_inter_entites', transactionsData),
-      upsertToSupabaseTable(url, anonKey, 'lignes_personnel', lignesPersonnelData)
+    const results = await Promise.all([
+      upsertToSupabaseTable(url, anonKey, 'tenants', tenantsData).then(ok => ({ table: 'tenants', ok })),
+      upsertToSupabaseTable(url, anonKey, 'users', usersData).then(ok => ({ table: 'users', ok })),
+      upsertToSupabaseTable(url, anonKey, 'budgets', budgetsData).then(ok => ({ table: 'budgets', ok })),
+      upsertToSupabaseTable(url, anonKey, 'budget_lines', budgetLinesData).then(ok => ({ table: 'budget_lines', ok })),
+      upsertToSupabaseTable(url, anonKey, 'cost_centers', costCentersData).then(ok => ({ table: 'cost_centers', ok })),
+      upsertToSupabaseTable(url, anonKey, 'allocation_keys', allocationKeysData).then(ok => ({ table: 'allocation_keys', ok })),
+      upsertToSupabaseTable(url, anonKey, 'audit_logs', auditLogsData).then(ok => ({ table: 'audit_logs', ok })),
+      upsertToSupabaseTable(url, anonKey, 'ecarts', ecartsData).then(ok => ({ table: 'ecarts', ok })),
+      upsertToSupabaseTable(url, anonKey, 'tasks', tasksData).then(ok => ({ table: 'tasks', ok })),
+      upsertToSupabaseTable(url, anonKey, 'saisie_records', saisieRecordsData).then(ok => ({ table: 'saisie_records', ok })),
+      upsertToSupabaseTable(url, anonKey, 'roles', rolesData).then(ok => ({ table: 'roles', ok })),
+      upsertToSupabaseTable(url, anonKey, 'services', servicesData).then(ok => ({ table: 'services', ok })),
+      upsertToSupabaseTable(url, anonKey, 'entites', entitesData).then(ok => ({ table: 'entites', ok })),
+      upsertToSupabaseTable(url, anonKey, 'transactions_inter_entites', transactionsData).then(ok => ({ table: 'transactions_inter_entites', ok })),
+      upsertToSupabaseTable(url, anonKey, 'lignes_personnel', lignesPersonnelData).then(ok => ({ table: 'lignes_personnel', ok }))
     ]);
+
+    const failedTables = results.filter(r => !r.ok).map(r => r.table);
+    if (failedTables.length > 0) {
+      console.warn("Certaines tables Supabase n'ont pas pu être synchronisées :", failedTables.join(", "));
+      return { 
+        success: false, 
+        message: `La synchronisation a échoué pour les tables : ${failedTables.join(", ")}. Assurez-vous d'avoir exécuté le script SQL fourni et désactivé le RLS.` 
+      };
+    }
 
     return { success: true, message: "Données synchronisées en temps réel avec Supabase !" };
   } catch (error: any) {
@@ -470,10 +481,10 @@ export async function loadAllFromSupabase(): Promise<any | null> {
     const mappedAllocationKeys: AllocationKey[] = allocationKeys.map(ak => ({
       id: ak.id,
       tenantId: ak.tenant_id,
-      name: `Clé Répartition - ${ak.id}`,
-      baseCalculation: "Effectifs",
-      distribution: ak.target_centers_json || {},
-      historyVersion: 1
+      name: ak.name || `Clé Répartition - ${ak.id}`,
+      baseCalculation: ak.base_calculation || "Effectifs",
+      distribution: ak.distribution || {},
+      historyVersion: ak.history_version || 1
     }));
 
     const mappedAuditLogs: AuditLog[] = auditLogs.map(al => ({

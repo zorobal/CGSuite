@@ -221,8 +221,10 @@ CREATE TABLE IF NOT EXISTS public.cost_centers (
 CREATE TABLE IF NOT EXISTS public.allocation_keys (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
-    source_center_id VARCHAR(50) REFERENCES public.cost_centers(id) ON DELETE CASCADE,
-    target_centers_json JSONB NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    base_calculation VARCHAR(255) NOT NULL,
+    distribution JSONB NOT NULL,
+    history_version INT DEFAULT 1,
     is_active BOOLEAN DEFAULT TRUE
 );
 
@@ -331,23 +333,8 @@ CREATE TABLE IF NOT EXISTS public.cgsuite_metadata (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Active le Row Level Security (RLS) pour l'isolation multi-tenant
-ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budget_lines ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ecarts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.saisie_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.entites ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.transactions_inter_entites ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.lignes_personnel ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS tenant_isolation_policy ON public.budgets;
-CREATE POLICY tenant_isolation_policy ON public.budgets
-    FOR ALL USING (tenant_id = current_setting('app.current_tenant_id', true));`;
+-- RLS désactivé par défaut pour la synchronisation directe via la clé publique Anon de l'application cliente.
+-- Si vous activez le RLS sur Supabase, veillez à créer des politiques d'accès (Policies) pour le rôle "anon".`;
 
     navigator.clipboard.writeText(sqlText);
     setCopyFeedback(true);
@@ -618,8 +605,10 @@ CREATE TABLE IF NOT EXISTS public.cost_centers (
 CREATE TABLE IF NOT EXISTS public.allocation_keys (
     id VARCHAR(50) PRIMARY KEY,
     tenant_id VARCHAR(50) REFERENCES public.tenants(id) ON DELETE CASCADE,
-    source_center_id VARCHAR(50) REFERENCES public.cost_centers(id) ON DELETE CASCADE,
-    target_centers_json JSONB NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    base_calculation VARCHAR(255) NOT NULL,
+    distribution JSONB NOT NULL,
+    history_version INT DEFAULT 1,
     is_active BOOLEAN DEFAULT TRUE
 );
 
@@ -728,24 +717,19 @@ CREATE TABLE IF NOT EXISTS public.cgsuite_metadata (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Active le Row Level Security (RLS) pour isoler les tenants sur Supabase
-ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budget_lines ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ecarts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.saisie_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.entites ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.transactions_inter_entites ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.lignes_personnel ENABLE ROW LEVEL SECURITY;
-
--- Politique d'isolation RLS stricte par tenant_id (Clé d'application)
-DROP POLICY IF EXISTS tenant_isolation_policy ON public.budgets;
-CREATE POLICY tenant_isolation_policy ON public.budgets
-    FOR ALL USING (tenant_id = current_setting('app.current_tenant_id', true));`}
+-- Active le Row Level Security (RLS) pour isoler les tenants sur Supabase (désactivé par défaut pour la clé Anon publique)
+-- ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.budget_lines ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.cost_centers ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.allocation_keys ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.ecarts ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.saisie_records ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.entites ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.transactions_inter_entites ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.lignes_personnel ENABLE ROW LEVEL SECURITY;`}
           </pre>
         </div>
       </div>
